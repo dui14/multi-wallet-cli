@@ -2,7 +2,7 @@
 
 Local command-line tool for moving funds across many wallets. Keys stay on your machine. An interactive menu and a natural-language agent both stop for your confirmation before anything is signed.
 
-Video Demo: Soon
+Video Demo: https://youtu.be/pKRjosJ5gqo
 
 - [Why this tool](#why-this-tool)
 - [Tech](#tech)
