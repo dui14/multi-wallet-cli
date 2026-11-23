@@ -11,7 +11,7 @@ var (
 )
 
 var messages = map[string]string{
-	"app.title":                     "MULTISWAP CLI",
+	"app.title":                     "Multi-Wallet CLI",
 	"app.lang":                      "EN",
 	"menu.status":                   "%d wallets unlocked · lang: %s",
 	"menu.help":                     "↑/↓ move · enter select · q quit",
@@ -282,7 +282,7 @@ var messages = map[string]string{
 }
 
 var vietnameseMessages = map[string]string{
-	"app.title":                     "MULTISWAP CLI",
+	"app.title":                     "Multi-Wallet CLI",
 	"app.lang":                      "VI",
 	"menu.status":                   "%d ví đã mở khóa · ngôn ngữ: %s",
 	"menu.help":                     "↑/↓ di chuyển · enter chọn · q thoát",
