@@ -8,10 +8,12 @@ import (
 )
 
 var (
-	ErrNonPositive          = errors.New("amount must be greater than zero")
-	ErrBalanceUnavailable   = errors.New("balance is unavailable")
-	ErrNotBelowBalance      = errors.New("amount must be less than the balance")
-	ErrTotalNotBelowBalance = errors.New("total amount must be less than the balance")
+	ErrNonPositive           = errors.New("amount must be greater than zero")
+	ErrBalanceUnavailable    = errors.New("balance is unavailable")
+	ErrNotBelowBalance       = errors.New("amount must be less than the balance")
+	ErrTotalNotBelowBalance  = errors.New("total amount must be less than the balance")
+	ErrNotAtMostBalance      = errors.New("amount must be at most the balance")
+	ErrTotalNotAtMostBalance = errors.New("total amount must be at most the balance")
 )
 
 // Amount is a token quantity in base units with its display decimals.
@@ -109,6 +111,69 @@ func RepeatedLessThanBalance(value *big.Int, count int, balance *big.Int) error 
 		values[index] = value
 	}
 	return TotalLessThanBalance(values, balance)
+}
+
+// AtMostBalance reports whether value is a positive quantity not above balance.
+func AtMostBalance(value *big.Int, balance *big.Int) error {
+	if value == nil || value.Sign() <= 0 {
+		return ErrNonPositive
+	}
+	if balance == nil {
+		return ErrBalanceUnavailable
+	}
+	if value.Cmp(balance) > 0 {
+		return ErrNotAtMostBalance
+	}
+	return nil
+}
+
+// TotalAtMostBalance reports whether every value is positive and the sum is not above balance.
+func TotalAtMostBalance(values []*big.Int, balance *big.Int) error {
+	if balance == nil {
+		return ErrBalanceUnavailable
+	}
+	total := big.NewInt(0)
+	for _, value := range values {
+		if value == nil || value.Sign() <= 0 {
+			return ErrNonPositive
+		}
+		total.Add(total, value)
+	}
+	if total.Sign() <= 0 {
+		return ErrNonPositive
+	}
+	if total.Cmp(balance) > 0 {
+		return ErrTotalNotAtMostBalance
+	}
+	return nil
+}
+
+// ValidateOne checks a single amount: native must stay strictly below balance, tokens may use all of it.
+func ValidateOne(native bool, value *big.Int, balance *big.Int) error {
+	if native {
+		return LessThanBalance(value, balance)
+	}
+	return AtMostBalance(value, balance)
+}
+
+// ValidateTotal checks a set of amounts under the same native/token rule as ValidateOne.
+func ValidateTotal(native bool, values []*big.Int, balance *big.Int) error {
+	if native {
+		return TotalLessThanBalance(values, balance)
+	}
+	return TotalAtMostBalance(values, balance)
+}
+
+// ValidateRepeated checks value repeated count times under the native/token rule.
+func ValidateRepeated(native bool, value *big.Int, count int, balance *big.Int) error {
+	if count <= 0 {
+		return ErrNonPositive
+	}
+	values := make([]*big.Int, count)
+	for index := range values {
+		values[index] = value
+	}
+	return ValidateTotal(native, values, balance)
 }
 
 // Format renders base units as a human string without float math.

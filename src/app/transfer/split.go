@@ -69,24 +69,11 @@ func shareBalance(balance *big.Int, count int) []*big.Int {
 	return distributeEven(new(big.Int).Set(balance), count)
 }
 
-func requireBelowBalance(symbol string, values []*big.Int, balance *big.Int, allowFull bool) error {
+func requireBelowBalance(symbol string, values []*big.Int, balance *big.Int, native bool) error {
 	if len(values) == 0 {
 		return fmt.Errorf("%s: amount must be greater than zero", symbol)
 	}
-	if allowFull {
-		need := big.NewInt(0)
-		for _, value := range values {
-			if value == nil || value.Sign() <= 0 {
-				return fmt.Errorf("%s: amount must be greater than zero", symbol)
-			}
-			need.Add(need, value)
-		}
-		if balance == nil || need.Cmp(balance) > 0 {
-			return fmt.Errorf("%s: amount must be less than the balance", symbol)
-		}
-		return nil
-	}
-	if err := amount.TotalLessThanBalance(values, balance); err != nil {
+	if err := amount.ValidateTotal(native, values, balance); err != nil {
 		return fmt.Errorf("%s: %w", symbol, err)
 	}
 	return nil

@@ -44,7 +44,7 @@ func (f *Flow) buildOneToMany(ctx context.Context, req Request) (Plan, error) {
 			}
 			values = splitValues
 		}
-		if err := requireBelowBalance(resolved.Symbol, values, balance, item.Max); err != nil {
+		if err := requireBelowBalance(resolved.Symbol, values, balance, false); err != nil {
 			return Plan{}, err
 		}
 		phase := f.newPhase(resolved)
@@ -93,7 +93,7 @@ func (f *Flow) buildOneToManyNative(ctx context.Context, req Request, plan *Plan
 			if err != nil {
 				return err
 			}
-			if err = requireBelowBalance(nativeItem.Symbol, values, balance, false); err != nil {
+			if err = requireBelowBalance(nativeItem.Symbol, values, balance, true); err != nil {
 				return err
 			}
 		}

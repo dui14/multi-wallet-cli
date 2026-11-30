@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 
+	"multi-wallet-cli/domain/amount"
 	"multi-wallet-cli/domain/wallet"
 )
 
@@ -85,7 +86,7 @@ func (f *Flow) manyToOneLine(ctx context.Context, source wallet.PublicWallet, re
 	if balance.Sign() == 0 {
 		return LinePlan{}, skipZeroBalance, nil
 	}
-	amount := new(big.Int).Set(balance)
+	sendAmount := new(big.Int).Set(balance)
 	fixed, skipReason := sourceFixedAmount(item, source.Address)
 	if skipReason != "" {
 		return LinePlan{}, skipReason, nil
@@ -95,10 +96,10 @@ func (f *Flow) manyToOneLine(ctx context.Context, source wallet.PublicWallet, re
 		if fixed.Sign() <= 0 {
 			return LinePlan{}, "", fmt.Errorf("%s: amount must be greater than zero", item.Symbol)
 		}
-		if fixed.Cmp(balance) >= 0 {
+		if amount.ValidateOne(resolved.Native, fixed, balance) != nil {
 			return LinePlan{}, skipInsufficientBalance, nil
 		}
-		amount = new(big.Int).Set(fixed)
+		sendAmount = new(big.Int).Set(fixed)
 		if resolved.Native {
 			resolved.Max = false
 			resolved.Amount = new(big.Int).Set(fixed)
@@ -106,17 +107,17 @@ func (f *Flow) manyToOneLine(ctx context.Context, source wallet.PublicWallet, re
 	case resolved.Native:
 		resolved.Max = true
 		resolved.Keep = item.Keep
-		amount = big.NewInt(0)
+		sendAmount = big.NewInt(0)
 	case item.Keep != nil && item.Keep.Sign() > 0:
 		if item.Keep.Cmp(balance) >= 0 {
 			return LinePlan{}, "", fmt.Errorf("%s: amount must be less than the balance", item.Symbol)
 		}
-		amount = new(big.Int).Sub(balance, item.Keep)
+		sendAmount = new(big.Int).Sub(balance, item.Keep)
 	}
-	if !resolved.Native && amount.Sign() <= 0 {
+	if !resolved.Native && sendAmount.Sign() <= 0 {
 		return LinePlan{}, skipZeroBalance, nil
 	}
-	line := f.transferLine(source, recipient, resolved, amount)
+	line := f.transferLine(source, recipient, resolved, sendAmount)
 	line.Kind = KindTransfer
 	line.Fee = big.NewInt(0)
 	return line, "", nil
