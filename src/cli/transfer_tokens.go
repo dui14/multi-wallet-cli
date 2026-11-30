@@ -150,7 +150,7 @@ func (a *App) tokenChoiceOptions(ctx context.Context, draft transferDraft, owner
 
 func tokenChoiceLabel(line transferapp.TokenLine, nativeSymbol string) string {
 	if line.Native {
-		return fmt.Sprintf(i18n.T("transfer.native_option"), nativeSymbol)
+		return balanceTag(fmt.Sprintf(i18n.T("transfer.native_option"), nativeSymbol), line.Decimals, line.Balance)
 	}
 	if line.Balance != nil {
 		shown := "?"
@@ -216,8 +216,8 @@ func (a *App) walletTokenBalance(ctx context.Context, draft transferDraft, owner
 }
 
 func (a *App) askTokenAmount(item *transferapp.TokenLine) error {
-	label := fmt.Sprintf(i18n.T("transfer.amount_for"), item.Symbol)
-	value, blank, err := a.askBoundedAmount(item.Symbol, item.Decimals, item.Balance, 1, label, true)
+	label := fmt.Sprintf(i18n.T("transfer.amount_for"), balanceTag(item.Symbol, item.Decimals, item.Balance))
+	value, blank, err := a.askBoundedAmount(item.Symbol, item.Decimals, item.Balance, 1, label, true, item.Native)
 	if err != nil {
 		return err
 	}
@@ -231,7 +231,7 @@ func (a *App) askTokenAmount(item *transferapp.TokenLine) error {
 	return nil
 }
 
-func (a *App) askBoundedAmount(symbol string, decimals uint8, balance *big.Int, count int, label string, allowBlank bool) (*big.Int, bool, error) {
+func (a *App) askBoundedAmount(symbol string, decimals uint8, balance *big.Int, count int, label string, allowBlank bool, native bool) (*big.Int, bool, error) {
 	for {
 		raw := ""
 		if err := survey.AskOne(&survey.Input{Message: label}, &raw, theme.SurveyOpts()...); err != nil {
@@ -246,9 +246,9 @@ func (a *App) askBoundedAmount(symbol string, decimals uint8, balance *big.Int, 
 			fmt.Println(theme.Error(symbol + ": " + err.Error()))
 			continue
 		}
-		check := validateSourceAmount(value, balance)
+		check := validateSourceAmount(native, value, balance)
 		if count > 1 {
-			check = amount.RepeatedLessThanBalance(value, count, balance)
+			check = amount.ValidateRepeated(native, value, count, balance)
 		}
 		if check != nil {
 			fmt.Println(theme.Error(amountRejectText(symbol, balance, decimals, check)))
@@ -264,6 +264,10 @@ func amountRejectText(symbol string, balance *big.Int, decimals uint8, err error
 		shown = amount.Format(balance, decimals)
 	}
 	switch {
+	case errors.Is(err, amount.ErrNotAtMostBalance):
+		return i18n.T("transfer.amount_at_most", symbol, shown)
+	case errors.Is(err, amount.ErrTotalNotAtMostBalance):
+		return i18n.T("transfer.amount_total_at_most", symbol, shown)
 	case errors.Is(err, amount.ErrTotalNotBelowBalance):
 		return i18n.T("transfer.amount_total_below", symbol, shown)
 	case errors.Is(err, amount.ErrBalanceUnavailable):

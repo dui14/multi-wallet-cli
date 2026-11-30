@@ -85,8 +85,15 @@ func largestBalance(items []sourceBalance) *big.Int {
 	return largest
 }
 
-func validateSourceAmount(value *big.Int, balance *big.Int) error {
-	return amount.LessThanBalance(value, balance)
+func validateSourceAmount(native bool, value *big.Int, balance *big.Int) error {
+	return amount.ValidateOne(native, value, balance)
+}
+
+func balanceTag(symbol string, decimals uint8, balance *big.Int) string {
+	if balance == nil {
+		return symbol
+	}
+	return fmt.Sprintf("%s · %s", symbol, amount.Format(balance, decimals))
 }
 
 func aggregateChoiceLabel(name string, decimals uint8, summary balanceSummary) string {

@@ -209,7 +209,6 @@ var messages = map[string]string{
 	"transfer.amount_mode":          "Equal or different amount per wallet?",
 	"transfer.amount_equal":         "Equal amount for every wallet",
 	"transfer.amount_different":     "Different amount per wallet",
-	"transfer.each_for":             "Amount of %s for %s",
 	"transfer.sources":              "Source wallets (multi-select)",
 	"transfer.check":                "Checking",
 	"transfer.checked":              "Pre-flight checks passed.",
@@ -305,9 +304,13 @@ var messages = map[string]string{
 	"config.list.col.network":   "Network",
 	"config.list.col.address":   "Address",
 
-	"transfer.many_summary":   "%s · total %s · %d/%d wallets",
-	"transfer.wallet_amount":  "%s · %s (%s)",
-	"transfer.wallet_skipped": "%s · %s balance unavailable, skipped",
+	"transfer.many_summary":         "%s · total %s · %d/%d wallets",
+	"transfer.wallet_amount":        "%s · %s (%s)",
+	"transfer.wallet_skipped":       "%s · %s balance unavailable, skipped",
+	"transfer.amount_at_most":       "%s amount must be greater than 0 and at most the balance (%s).",
+	"transfer.amount_total_at_most": "%s total must be at most the balance (%s).",
+	"transfer.each_left":            "%s · %s (left %s)",
+	"transfer.recipients_count":     "%s · %s · %d recipients",
 }
 
 var vietnameseMessages = map[string]string{
@@ -509,7 +512,6 @@ var vietnameseMessages = map[string]string{
 	"transfer.amount_mode":          "Số lượng đồng đều hay khác nhau mỗi ví?",
 	"transfer.amount_equal":         "Đồng đều cho mọi ví",
 	"transfer.amount_different":     "Khác nhau từng ví",
-	"transfer.each_for":             "Số %s cho %s",
 	"transfer.sources":              "Ví nguồn (chọn nhiều)",
 	"transfer.check":                "Đang kiểm tra",
 	"transfer.checked":              "Đã kiểm tra tự động xong.",
@@ -605,9 +607,13 @@ var vietnameseMessages = map[string]string{
 	"config.list.col.network":   "Mạng",
 	"config.list.col.address":   "Địa chỉ",
 
-	"transfer.many_summary":   "%s · tổng %s · %d/%d ví",
-	"transfer.wallet_amount":  "%s · %s (%s)",
-	"transfer.wallet_skipped": "%s · %s: không đọc được số dư, bỏ qua",
+	"transfer.many_summary":         "%s · tổng %s · %d/%d ví",
+	"transfer.wallet_amount":        "%s · %s (%s)",
+	"transfer.wallet_skipped":       "%s · %s: không đọc được số dư, bỏ qua",
+	"transfer.amount_at_most":       "Số lượng %s phải lớn hơn 0 và không vượt quá số dư (%s).",
+	"transfer.amount_total_at_most": "Tổng %s không được vượt quá số dư (%s).",
+	"transfer.each_left":            "%s · %s (còn %s)",
+	"transfer.recipients_count":     "%s · %s · %d ví nhận",
 }
 
 func T(key string, args ...any) string {

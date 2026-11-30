@@ -115,8 +115,9 @@ func (a *App) fillEqualAmounts(request *transferapp.Request) error {
 	count := len(request.Recipients)
 	for index := range request.Tokens {
 		token := &request.Tokens[index]
-		label := fmt.Sprintf(i18n.T("transfer.amount_for"), token.Symbol)
-		value, blank, err := a.askBoundedAmount(token.Symbol, token.Decimals, token.Balance, count, label, true)
+		tag := i18n.T("transfer.recipients_count", token.Symbol, amount.Format(token.Balance, token.Decimals), count)
+		label := fmt.Sprintf(i18n.T("transfer.amount_for"), tag)
+		value, blank, err := a.askBoundedAmount(token.Symbol, token.Decimals, token.Balance, count, label, true, token.Native)
 		if err != nil {
 			return err
 		}
@@ -132,30 +133,41 @@ func (a *App) fillEqualAmounts(request *transferapp.Request) error {
 }
 
 func (a *App) fillSplitEach(request *transferapp.Request) error {
-	for index := 0; index < len(request.Tokens); {
+	for index := range request.Tokens {
 		token := &request.Tokens[index]
-		token.PerRecipient = map[string]*big.Int{}
-		values := make([]*big.Int, 0, len(request.Recipients))
-		failed := false
-		for _, recipient := range request.Recipients {
-			label := fmt.Sprintf(i18n.T("transfer.each_for"), token.Symbol, theme.TruncateMiddle(recipient, 12))
-			value, _, err := a.askBoundedAmount(token.Symbol, token.Decimals, token.Balance, 1, label, false)
+		for {
+			complete, err := a.askSplitForToken(token, request.Recipients)
 			if err != nil {
 				return err
 			}
-			token.PerRecipient[destinationKey(recipient)] = value
-			values = append(values, value)
+			if complete {
+				break
+			}
 		}
-		if err := amount.TotalLessThanBalance(values, token.Balance); err != nil {
-			fmt.Println(theme.Error(amountRejectText(token.Symbol, token.Balance, token.Decimals, err)))
-			failed = true
-		}
-		if failed {
-			continue
-		}
-		index++
 	}
 	return nil
+}
+
+func (a *App) askSplitForToken(token *transferapp.TokenLine, recipients []string) (bool, error) {
+	token.PerRecipient = map[string]*big.Int{}
+	var remaining *big.Int
+	if token.Balance != nil {
+		remaining = new(big.Int).Set(token.Balance)
+	}
+	for position, recipient := range recipients {
+		label := i18n.T("transfer.each_left", token.Symbol, theme.TruncateMiddle(recipient, 12), amount.Format(remaining, token.Decimals))
+		value, _, err := a.askBoundedAmount(token.Symbol, token.Decimals, remaining, 1, label, false, token.Native)
+		if err != nil {
+			return false, err
+		}
+		token.PerRecipient[destinationKey(recipient)] = value
+		remaining = new(big.Int).Sub(remaining, value)
+		if remaining.Sign() == 0 && position < len(recipients)-1 {
+			fmt.Println(theme.Error(amountRejectText(token.Symbol, token.Balance, token.Decimals, amount.ErrTotalNotAtMostBalance)))
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func destinationKey(value string) string {
@@ -205,7 +217,7 @@ func (a *App) askEqualSourceAmount(token *transferapp.TokenLine, items []sourceB
 	summary := summarizeBalances(items)
 	fmt.Println(theme.Help(i18n.T("transfer.many_summary", token.Symbol, amount.Format(summary.Total, token.Decimals), summary.Funded, summary.Wallets)))
 	label := fmt.Sprintf(i18n.T("transfer.amount_for"), token.Symbol)
-	value, blank, err := a.askBoundedAmount(token.Symbol, token.Decimals, largestBalance(items), 1, label, true)
+	value, blank, err := a.askBoundedAmount(token.Symbol, token.Decimals, largestBalance(items), 1, label, true, token.Native)
 	if err != nil {
 		return err
 	}
@@ -227,7 +239,7 @@ func (a *App) askPerSourceAmounts(token *transferapp.TokenLine, items []sourceBa
 	}
 	for _, item := range fundedBalances(items) {
 		label := i18n.T("transfer.wallet_amount", token.Symbol, sourceDisplayName(item.Wallet), amount.Format(item.Balance, token.Decimals))
-		value, blank, err := a.askBoundedAmount(token.Symbol, token.Decimals, item.Balance, 1, label, true)
+		value, blank, err := a.askBoundedAmount(token.Symbol, token.Decimals, item.Balance, 1, label, true, token.Native)
 		if err != nil {
 			return err
 		}

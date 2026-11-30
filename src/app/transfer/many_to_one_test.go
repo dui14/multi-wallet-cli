@@ -63,16 +63,6 @@ func TestManyToOneLine_EqualFixedSkipsInsufficientWallet(t *testing.T) {
 	}
 }
 
-func TestManyToOneLine_FixedEqualToBalanceIsSkipped(t *testing.T) {
-	flow := manyFlow(map[string]*big.Int{manySourceOne: big.NewInt(5_000_000)})
-	item := manyToken()
-	item.Amount = big.NewInt(5_000_000)
-	_, skip := runManyLine(t, flow, manySource("sub1", manySourceOne), item)
-	if skip != skipInsufficientBalance {
-		t.Fatalf("amount equal to balance must be skipped, got %q", skip)
-	}
-}
-
 func TestManyToOneLine_ZeroBalanceStillSkipped(t *testing.T) {
 	flow := manyFlow(map[string]*big.Int{manySourceOne: big.NewInt(0)})
 	item := manyToken()

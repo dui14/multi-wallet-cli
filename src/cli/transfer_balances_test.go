@@ -1,14 +1,12 @@
 package cli
 
 import (
-	"errors"
 	"math/big"
 	"strings"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
 
-	"multi-wallet-cli/domain/amount"
 	"multi-wallet-cli/domain/wallet"
 )
 
@@ -61,22 +59,6 @@ func TestFundedAndLargestBalances(t *testing.T) {
 	}
 	if largestBalance([]sourceBalance{{}}) != nil {
 		t.Fatal("largest of unknown balances must be nil")
-	}
-}
-
-func TestValidateSourceAmount_AgainstLargestBalance(t *testing.T) {
-	largest := largestBalance(sampleSourceBalances())
-	if err := validateSourceAmount(big.NewInt(4_999_999), largest); err != nil {
-		t.Fatalf("value below the largest balance must pass, got %v", err)
-	}
-	if err := validateSourceAmount(big.NewInt(5_000_000), largest); !errors.Is(err, amount.ErrNotBelowBalance) {
-		t.Fatalf("value equal to the balance must fail, got %v", err)
-	}
-	if err := validateSourceAmount(big.NewInt(0), largest); !errors.Is(err, amount.ErrNonPositive) {
-		t.Fatalf("zero must fail, got %v", err)
-	}
-	if err := validateSourceAmount(big.NewInt(1), nil); !errors.Is(err, amount.ErrBalanceUnavailable) {
-		t.Fatalf("missing balance must fail, got %v", err)
 	}
 }
 
