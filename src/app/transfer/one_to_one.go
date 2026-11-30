@@ -16,8 +16,19 @@ func (s *Service) PlanOneToOne(ctx context.Context, req Request, signer KeySigne
 }
 
 func (f *Flow) buildOneToOne(ctx context.Context, req Request) (Plan, error) {
-	if err := f.requireRecipientEVM(req.To); err != nil {
+	plan, err := f.collectOneToOne(ctx, req)
+	if err != nil {
 		return Plan{}, err
+	}
+	if err := f.finalizePlan(ctx, plan); err != nil {
+		return Plan{}, err
+	}
+	return *plan, nil
+}
+
+func (f *Flow) collectOneToOne(ctx context.Context, req Request) (*Plan, error) {
+	if err := f.requireRecipientEVM(req.To); err != nil {
+		return nil, err
 	}
 	recipient := normalizeEVMAddress(req.To)
 	plan := f.emptyPlan(req)
@@ -25,25 +36,29 @@ func (f *Flow) buildOneToOne(ctx context.Context, req Request) (Plan, error) {
 	tokenCount := len(req.Tokens)
 	for index, item := range req.Tokens {
 		if item.Native && item.Max && index != tokenCount-1 {
-			return Plan{}, fmt.Errorf("native max must be the last token in the queue")
+			return nil, fmt.Errorf("native max must be the last token in the queue")
 		}
 		phase := f.newPhase(item)
 		resolved, err := f.loadMeta(ctx, item)
 		if err != nil {
-			return Plan{}, err
+			return nil, err
+		}
+		balance, err := f.balanceOf(ctx, req.From.Address, resolved)
+		if err != nil {
+			return nil, err
+		}
+		if item.SkipZero || balance.Sign() == 0 {
+			plan.Skipped = append(plan.Skipped, SkipRow{Wallet: req.From.Label, Token: resolved.Symbol, Reason: skipZeroBalance})
+			continue
 		}
 		var amount *big.Int
 		if item.Native && item.Max {
 			resolved.Max = true
 			amount = big.NewInt(0)
 		} else {
-			balance, balanceErr := f.balanceOf(ctx, req.From.Address, resolved)
-			if balanceErr != nil {
-				return Plan{}, balanceErr
-			}
 			amount, err = f.resolveAmount(resolved, balance)
 			if err != nil {
-				return Plan{}, err
+				return nil, err
 			}
 		}
 		resolved.Amount = amount
@@ -57,10 +72,7 @@ func (f *Flow) buildOneToOne(ctx context.Context, req Request) (Plan, error) {
 		plan.Phases = append(plan.Phases, phase)
 	}
 	if len(plan.Lines) == 0 {
-		return Plan{}, fmt.Errorf("no transfers to execute")
+		return nil, fmt.Errorf("no tokens have transferable balance")
 	}
-	if err := f.finalizePlan(ctx, plan); err != nil {
-		return Plan{}, err
-	}
-	return *plan, nil
+	return plan, nil
 }

@@ -311,6 +311,8 @@ var messages = map[string]string{
 	"transfer.amount_total_at_most": "%s total must be at most the balance (%s).",
 	"transfer.each_left":            "%s · %s (left %s)",
 	"transfer.recipients_count":     "%s · %s · %d recipients",
+
+	"transfer.token_skipped": "%s · %s · skipped",
 }
 
 var vietnameseMessages = map[string]string{
@@ -614,6 +616,8 @@ var vietnameseMessages = map[string]string{
 	"transfer.amount_total_at_most": "Tổng %s không được vượt quá số dư (%s).",
 	"transfer.each_left":            "%s · %s (còn %s)",
 	"transfer.recipients_count":     "%s · %s · %d ví nhận",
+
+	"transfer.token_skipped": "%s · %s · bỏ qua",
 }
 
 func T(key string, args ...any) string {

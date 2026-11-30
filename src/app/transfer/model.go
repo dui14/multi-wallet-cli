@@ -61,6 +61,7 @@ type TokenLine struct {
 	PerRecipient map[string]*big.Int
 	PerSource    map[string]*big.Int
 	PerSourceMax map[string]bool
+	SkipZero     bool
 }
 
 // Request is the wizard draft shared by all three modes.
