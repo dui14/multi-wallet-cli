@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
@@ -165,47 +166,80 @@ func destinationKey(value string) string {
 	return strings.ToLower(trimmed)
 }
 
-func (a *App) askManyToOneAmounts(ctx context.Context, draft transferDraft, request *transferapp.Request) error {
-	options := []string{i18n.T("transfer.sweep"), i18n.T("transfer.fixed"), i18n.T("transfer.keep")}
+func (a *App) askManyToOneAmounts(ctx context.Context, draft transferDraft, request *transferapp.Request, book *sourceBalanceBook) error {
+	options := []string{i18n.T("transfer.amount_equal"), i18n.T("transfer.amount_different")}
 	choice := ""
-	if err := survey.AskOne(&survey.Select{Message: i18n.T("transfer.mode_amount"), Options: options}, &choice, theme.SurveyOpts()...); err != nil {
+	if err := survey.AskOne(&survey.Select{Message: i18n.T("transfer.amount_mode"), Options: options}, &choice, theme.SurveyOpts()...); err != nil {
 		return handleSurveyError(err)
 	}
-	if choice == i18n.T("transfer.sweep") {
-		return nil
-	}
-	keep := choice == i18n.T("transfer.keep")
-	sources := request.Froms
-	if len(sources) == 0 {
-		sources = []wallet.PublicWallet{request.From}
-	}
+	different := choice == i18n.T("transfer.amount_different")
 	for index := range request.Tokens {
-		if request.Tokens[index].Native {
-			continue
-		}
-		tight, err := a.tightestBalance(ctx, draft, sources, request.Tokens[index])
+		token := &request.Tokens[index]
+		items, err := a.sourceBalances(ctx, draft, book, *token)
 		if err != nil {
 			return err
 		}
-		request.Tokens[index].Balance = tight
-		label := fmt.Sprintf(i18n.T("transfer.amount_for"), request.Tokens[index].Symbol)
-		value, blank, askErr := a.askBoundedAmount(request.Tokens[index].Symbol, request.Tokens[index].Decimals, tight, 1, label, !keep)
-		if askErr != nil {
-			return askErr
-		}
-		if keep {
-			request.Tokens[index].Keep = value
-			request.Tokens[index].Amount = nil
-			request.Tokens[index].Max = false
+		token.Amount = nil
+		token.PerSource = nil
+		token.PerSourceMax = nil
+		token.Max = true
+		if len(fundedBalances(items)) == 0 {
+			if summarizeBalances(items).Unknown > 0 {
+				return errors.New(i18n.T("transfer.balance_unavailable", token.Symbol))
+			}
 			continue
 		}
-		if blank {
-			request.Tokens[index].Max = true
-			request.Tokens[index].Amount = nil
-			continue
+		if different {
+			err = a.askPerSourceAmounts(token, items)
+		} else {
+			err = a.askEqualSourceAmount(token, items)
 		}
-		request.Tokens[index].Max = false
-		request.Tokens[index].Amount = value
+		if err != nil {
+			return err
+		}
 	}
+	return nil
+}
+
+func (a *App) askEqualSourceAmount(token *transferapp.TokenLine, items []sourceBalance) error {
+	summary := summarizeBalances(items)
+	fmt.Println(theme.Help(i18n.T("transfer.many_summary", token.Symbol, amount.Format(summary.Total, token.Decimals), summary.Funded, summary.Wallets)))
+	label := fmt.Sprintf(i18n.T("transfer.amount_for"), token.Symbol)
+	value, blank, err := a.askBoundedAmount(token.Symbol, token.Decimals, largestBalance(items), 1, label, true)
+	if err != nil {
+		return err
+	}
+	if blank {
+		return nil
+	}
+	token.Max = false
+	token.Amount = value
+	return nil
+}
+
+func (a *App) askPerSourceAmounts(token *transferapp.TokenLine, items []sourceBalance) error {
+	perSource := map[string]*big.Int{}
+	perSourceMax := map[string]bool{}
+	for _, item := range items {
+		if !item.Known || item.Balance == nil {
+			fmt.Println(theme.Warning(i18n.T("transfer.wallet_skipped", token.Symbol, sourceDisplayName(item.Wallet))))
+		}
+	}
+	for _, item := range fundedBalances(items) {
+		label := i18n.T("transfer.wallet_amount", token.Symbol, sourceDisplayName(item.Wallet), amount.Format(item.Balance, token.Decimals))
+		value, blank, err := a.askBoundedAmount(token.Symbol, token.Decimals, item.Balance, 1, label, true)
+		if err != nil {
+			return err
+		}
+		key := destinationKey(item.Wallet.Address)
+		if blank {
+			perSourceMax[key] = true
+			continue
+		}
+		perSource[key] = value
+	}
+	token.PerSource = perSource
+	token.PerSourceMax = perSourceMax
+	token.Max = len(perSourceMax) > 0
 	return nil
 }
