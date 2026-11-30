@@ -33,6 +33,44 @@
       "wrappedNative": "0x82aF49447D8a07e3bd95BD0d56f35241523fBab1"
     }
   },
+  "arc": {
+    "name": "Arc",
+    "vmType": "evm",
+    "chainId": 5042,
+    "cluster": "",
+    "relayChainId": 5042,
+    "seedRpcs": [
+      "https://rpc.mainnet.arc.io",
+      "https://rpc.blockdaemon.mainnet.arc.io",
+      "https://rpc.drpc.mainnet.arc.io"
+    ],
+    "nativeSymbol": "USDC",
+    "nativeDecimals": 18,
+    "eip1559": true,
+    "explorer": "https://explorer.arc.io/",
+    "contracts": {
+      "wrappedNative": ""
+    }
+  },
+  "arc-network-testnet": {
+    "name": "Arc Network Testnet",
+    "vmType": "evm",
+    "chainId": 5042002,
+    "cluster": "",
+    "relayChainId": 5042002,
+    "seedRpcs": [
+      "https://rpc.testnet.arc.io",
+      "https://rpc.blockdaemon.testnet.arc.io",
+      "https://rpc.drpc.testnet.arc.io"
+    ],
+    "nativeSymbol": "USDC",
+    "nativeDecimals": 18,
+    "eip1559": true,
+    "explorer": "https://explorer.testnet.arc.io/",
+    "contracts": {
+      "wrappedNative": ""
+    }
+  },
   "base": {
     "name": "Base",
     "vmType": "evm",
@@ -114,22 +152,40 @@
       "wrappedNative": ""
     }
   },
-  "linea-mainnet": {
-    "name": "Linea Mainnet",
+  "hypervm-mainnet": {
+    "name": "HyperVM Mainnet",
+    "vmType": "evm",
+    "chainId": 999,
+    "cluster": "",
+    "relayChainId": 999,
+    "seedRpcs": [
+      "https://rpc.hyperliquid.xyz/evm",
+      "https://public.1rpc.io/hyperliquid",
+      "https://hyperliquid.drpc.org"
+    ],
+    "nativeSymbol": "HYPE",
+    "nativeDecimals": 18,
+    "eip1559": true,
+    "explorer": "https://hyperevmscan.io/",
+    "contracts": {
+      "wrappedNative": ""
+    }
+  },
+  "linea": {
+    "name": "Linea",
     "vmType": "evm",
     "chainId": 59144,
     "cluster": "",
     "relayChainId": 59144,
     "seedRpcs": [
-      "wss://linea-rpc.publicnode.com",
-      "https://linea-rpc.publicnode.com",
       "https://linea.drpc.org",
-      "https://linea.api.pocket.network"
+      "https://linea.api.pocket.network",
+      "https://linea-rpc.publicnode.com"
     ],
     "nativeSymbol": "ETH",
     "nativeDecimals": 18,
     "eip1559": true,
-    "explorer": "",
+    "explorer": "https://lineascan.build/",
     "contracts": {
       "wrappedNative": ""
     }
