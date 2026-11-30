@@ -34,6 +34,7 @@ type Service struct {
 	repo       Repository
 	baseDir    string
 	validators ValidatorRegistry
+	metadata   []MetadataSource
 }
 
 // NetworkDraft carries the user-provided fields for a custom network.
@@ -44,6 +45,7 @@ type NetworkDraft struct {
 	NativeSymbol   string
 	NativeDecimals uint8
 	RPCs           []string
+	Explorer       string
 }
 
 // TokenResolver reads a token's on-chain metadata for a chain. It is injected
@@ -57,8 +59,12 @@ var providerModels = map[string]string{
 	"openrouter": "qwen/qwen-2.5-coder-7b",
 }
 
-func New(repo Repository, baseDir string) *Service {
-	return &Service{repo: repo, baseDir: baseDir, validators: DefaultValidators()}
+func New(repo Repository, baseDir string, options ...Option) *Service {
+	service := &Service{repo: repo, baseDir: baseDir, validators: DefaultValidators()}
+	for _, option := range options {
+		option(service)
+	}
+	return service
 }
 
 func (s *Service) SetLanguage(ctx context.Context, language string) error {
@@ -124,6 +130,7 @@ type WarningKind string
 const (
 	WarningRPCSkipped     WarningKind = "rpc_skipped"
 	WarningExplorerAbsent WarningKind = "explorer_absent"
+	WarningSourceFailed   WarningKind = "source_failed"
 )
 
 // Warning is a non-fatal outcome of AddNetwork. Index is the 1-based RPC
@@ -176,7 +183,12 @@ func (s *Service) AddNetwork(ctx context.Context, draft NetworkDraft) (AddNetwor
 	if _, exists := networks[slug]; exists {
 		return AddNetworkResult{}, fmt.Errorf("%w: network %q already exists", errcodes.ErrInvalidInput, slug)
 	}
+	explorer, err := validateExplorer(draft.Explorer)
+	if err != nil {
+		return AddNetworkResult{}, err
+	}
 	network := buildNetwork(draft, slug, name, vmType, symbol, rpcs)
+	network.Explorer = explorer
 	validation, err := s.validateNetwork(ctx, networks, slug, vmType, draft, network, rpcs)
 	if err != nil {
 		return AddNetworkResult{}, err
@@ -220,6 +232,17 @@ func resolveNetworkExplorer(network *config.Network, vmType, identity string, de
 	}
 	network.Explorer = explorer
 	return true
+}
+
+func validateExplorer(raw string) (string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return "", nil
+	}
+	explorer := normalizeExplorerURL(raw)
+	if explorer == "" {
+		return "", fmt.Errorf("%w: explorer must be an http or https URL", errcodes.ErrInvalidInput)
+	}
+	return explorer, nil
 }
 
 // DeleteNetwork removes a user-added network from networks.json.

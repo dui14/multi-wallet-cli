@@ -14,6 +14,7 @@ import (
 	"multi-wallet-cli/cli/theme"
 	"multi-wallet-cli/infra/config"
 	"multi-wallet-cli/infra/i18n"
+	"multi-wallet-cli/infra/logging"
 )
 
 type networkDraft struct {
@@ -22,7 +23,10 @@ type networkDraft struct {
 	vmType   string
 	symbol   string
 	decimals string
+	explorer string
 	rpcs     []string
+	sources  []string
+	warnings []configsvc.Warning
 }
 
 func (a *App) runManageNetworks(ctx context.Context) error {
@@ -104,84 +108,166 @@ func (a *App) runAddNetwork(ctx context.Context) error {
 	fmt.Println()
 	fmt.Println(theme.Title(i18n.T("config.network.title")))
 	fmt.Println(theme.Warning(i18n.T("config.network_warning")))
-	draft := &networkDraft{}
+	chainID, rpcs, err := a.askNetworkScanInput()
+	if err != nil {
+		return err
+	}
+	spin := render.StartSpinner(i18n.T("config.network.scanning"))
+	suggestion, err := a.config.SuggestNetwork(ctx, chainID, rpcs)
+	if err != nil {
+		spin.Error(err.Error())
+		return nil
+	}
+	spin.Success(i18n.T("config.network.scanned"))
+	draft := draftFromSuggestion(suggestion)
 	for {
-		choice, err := a.askNetworkMenu(draft)
+		printNetworkSummary(draft)
+		choice, err := a.askNetworkAction()
 		if err != nil {
 			return err
 		}
 		switch choice {
 		case menuSave:
-			return a.saveNetwork(ctx, draft)
+			done, err := a.saveNetwork(ctx, draft)
+			if err != nil {
+				return err
+			}
+			if done {
+				return nil
+			}
 		case menuBack:
 			return nil
-		case fieldName:
-			if err := a.editNetworkText(i18n.T("config.network.name"), i18n.T("config.network.name.hint"), draft.name, true, &draft.name); err != nil {
-				return err
-			}
-		case fieldChainID:
-			if err := a.editNetworkText(i18n.T("config.network.chain_id"), i18n.T("config.network.chain_id.hint"), draft.chainID, false, &draft.chainID); err != nil {
-				return err
-			}
-		case fieldVMType:
-			if err := a.editNetworkVMType(draft); err != nil {
-				return err
-			}
-		case fieldSymbol:
-			if err := a.editNetworkText(i18n.T("config.network.symbol"), i18n.T("config.network.symbol.hint"), draft.symbol, true, &draft.symbol); err != nil {
-				return err
-			}
-		case fieldDecimals:
-			if err := a.editNetworkText(i18n.T("config.network.decimals"), i18n.T("config.network.decimals.hint"), draft.decimals, true, &draft.decimals); err != nil {
-				return err
-			}
-		case fieldRPC:
-			if err := a.manageNetworkRPCs(draft); err != nil {
+		case menuEdit:
+			if err := a.editNetworkField(draft); err != nil {
 				return err
 			}
 		}
 	}
 }
 
+func draftFromSuggestion(suggestion configsvc.NetworkSuggestion) *networkDraft {
+	decimals := ""
+	if suggestion.Draft.NativeSymbol != "" {
+		decimals = strconv.Itoa(int(suggestion.Draft.NativeDecimals))
+	}
+	return &networkDraft{
+		name:     suggestion.Draft.Name,
+		chainID:  strconv.FormatInt(suggestion.Draft.ChainID, 10),
+		vmType:   suggestion.Draft.VMType,
+		symbol:   suggestion.Draft.NativeSymbol,
+		decimals: decimals,
+		explorer: suggestion.Draft.Explorer,
+		rpcs:     suggestion.Draft.RPCs,
+		sources:  suggestion.Sources,
+		warnings: suggestion.Warnings,
+	}
+}
+
+func (a *App) askNetworkScanInput() (int64, []string, error) {
+	chainText := ""
+	chainOpts := append([]survey.AskOpt{}, theme.SurveyOpts()...)
+	chainOpts = append(chainOpts, survey.WithValidator(validateChainIDInput))
+	chainPrompt := &survey.Input{Message: i18n.T("config.network.chain_id") + " (" + i18n.T("config.network.chain_id.hint") + ")"}
+	if err := survey.AskOne(chainPrompt, &chainText, chainOpts...); err != nil {
+		return 0, nil, handleSurveyError(err)
+	}
+	chainID, err := strconv.ParseInt(strings.TrimSpace(chainText), 10, 64)
+	if err != nil {
+		return 0, nil, err
+	}
+	rpcText := ""
+	rpcPrompt := &survey.Input{Message: i18n.T("config.network.rpc_list") + " (" + i18n.T("config.network.rpc_list.hint") + ")"}
+	if err := survey.AskOne(rpcPrompt, &rpcText, theme.SurveyOpts()...); err != nil {
+		return 0, nil, handleSurveyError(err)
+	}
+	return chainID, splitRPCList(rpcText), nil
+}
+
+func validateChainIDInput(value any) error {
+	text, _ := value.(string)
+	parsed, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64)
+	if err != nil || parsed <= 0 {
+		return fmt.Errorf("%s %s", i18n.T("config.network.chain_id"), i18n.T("config.network.invalid"))
+	}
+	return nil
+}
+
+func splitRPCList(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	})
+}
+
 const (
 	menuSave      = "__save__"
 	menuBack      = "__back__"
+	menuEdit      = "__edit__"
 	manageAdd     = "__manage_add__"
 	manageDelete  = "__manage_delete__"
 	fieldName     = "__name__"
-	fieldChainID  = "__chainid__"
 	fieldVMType   = "__vmtype__"
 	fieldSymbol   = "__symbol__"
 	fieldDecimals = "__decimals__"
+	fieldExplorer = "__explorer__"
 	fieldRPC      = "__rpc__"
 )
 
-func (a *App) askNetworkMenu(draft *networkDraft) (string, error) {
+func (a *App) askNetworkAction() (string, error) {
+	options := []string{
+		i18n.T("config.network.save"),
+		i18n.T("config.network.edit_field"),
+		i18n.T("config.network.back"),
+	}
+	values := map[string]string{
+		options[0]: menuSave,
+		options[1]: menuEdit,
+		options[2]: menuBack,
+	}
+	answer := ""
+	if err := survey.AskOne(&survey.Select{Message: i18n.T("config.network.action"), Options: options}, &answer, theme.SurveyOpts()...); err != nil {
+		return "", handleSurveyError(err)
+	}
+	return values[answer], nil
+}
+
+func (a *App) editNetworkField(draft *networkDraft) error {
 	options := []string{
 		fieldLabel(i18n.T("config.network.name"), draft.name),
-		fieldLabel(i18n.T("config.network.chain_id"), draft.chainID),
 		fieldLabel(i18n.T("config.network.vm_type"), draft.vmType),
 		fieldLabel(i18n.T("config.network.symbol"), draft.symbol),
 		fieldLabel(i18n.T("config.network.decimals"), draft.decimals),
+		fieldLabel(i18n.T("config.network.explorer"), draft.explorer),
 		fieldLabel(i18n.T("config.network.rpc"), rpcSummary(draft.rpcs)),
-		i18n.T("config.network.save"),
 		i18n.T("config.network.back"),
 	}
 	values := map[string]string{
 		options[0]: fieldName,
-		options[1]: fieldChainID,
-		options[2]: fieldVMType,
-		options[3]: fieldSymbol,
-		options[4]: fieldDecimals,
+		options[1]: fieldVMType,
+		options[2]: fieldSymbol,
+		options[3]: fieldDecimals,
+		options[4]: fieldExplorer,
 		options[5]: fieldRPC,
-		options[6]: menuSave,
-		options[7]: menuBack,
+		options[6]: menuBack,
 	}
 	answer := ""
 	if err := survey.AskOne(&survey.Select{Message: i18n.T("config.network.menu"), Options: options}, &answer, theme.SurveyOpts()...); err != nil {
-		return "", handleSurveyError(err)
+		return handleSurveyError(err)
 	}
-	return values[answer], nil
+	switch values[answer] {
+	case fieldName:
+		return a.editNetworkText(i18n.T("config.network.name"), i18n.T("config.network.name.hint"), draft.name, true, &draft.name)
+	case fieldVMType:
+		return a.editNetworkVMType(draft)
+	case fieldSymbol:
+		return a.editNetworkText(i18n.T("config.network.symbol"), i18n.T("config.network.symbol.hint"), draft.symbol, true, &draft.symbol)
+	case fieldDecimals:
+		return a.editNetworkText(i18n.T("config.network.decimals"), i18n.T("config.network.decimals.hint"), draft.decimals, true, &draft.decimals)
+	case fieldExplorer:
+		return a.editNetworkText(i18n.T("config.network.explorer"), i18n.T("config.network.explorer.hint"), draft.explorer, false, &draft.explorer)
+	case fieldRPC:
+		return a.manageNetworkRPCs(draft)
+	}
+	return nil
 }
 
 func fieldLabel(label, value string) string {
@@ -268,18 +354,25 @@ func (a *App) addNetworkRPC(draft *networkDraft) error {
 }
 
 func (a *App) removeNetworkRPC(draft *networkDraft) error {
-	options := append([]string{}, draft.rpcs...)
+	options := make([]string, 0, len(draft.rpcs)+1)
+	byLabel := make(map[string]int, len(draft.rpcs))
+	for index, rpc := range draft.rpcs {
+		label := fmt.Sprintf("%d. %s", index+1, logging.MaskRPCURL(rpc))
+		options = append(options, label)
+		byLabel[label] = index
+	}
 	options = append(options, i18n.T("config.network.back"))
 	choice := ""
 	if err := survey.AskOne(&survey.Select{Message: i18n.T("config.network.remove_rpc"), Options: options}, &choice, theme.SurveyOpts()...); err != nil {
 		return handleSurveyError(err)
 	}
-	if choice == i18n.T("config.network.back") {
+	removeIndex, ok := byLabel[choice]
+	if !ok {
 		return nil
 	}
 	remaining := make([]string, 0, len(draft.rpcs))
-	for _, rpc := range draft.rpcs {
-		if rpc != choice {
+	for index, rpc := range draft.rpcs {
+		if index != removeIndex {
 			remaining = append(remaining, rpc)
 		}
 	}
@@ -287,36 +380,26 @@ func (a *App) removeNetworkRPC(draft *networkDraft) error {
 	return nil
 }
 
-func (a *App) saveNetwork(ctx context.Context, draft *networkDraft) error {
-	if strings.TrimSpace(draft.name) == "" {
-		fmt.Println(theme.Error(fmt.Sprintf(i18n.T("config.network.required"), i18n.T("config.network.name"))))
-		return nil
-	}
-	if strings.TrimSpace(draft.vmType) == "" {
-		fmt.Println(theme.Error(fmt.Sprintf(i18n.T("config.network.required"), i18n.T("config.network.vm_type"))))
-		return nil
-	}
-	if strings.TrimSpace(draft.symbol) == "" {
-		fmt.Println(theme.Error(fmt.Sprintf(i18n.T("config.network.required"), i18n.T("config.network.symbol"))))
-		return nil
+func (a *App) saveNetwork(ctx context.Context, draft *networkDraft) (bool, error) {
+	for _, required := range []struct{ label, value string }{
+		{i18n.T("config.network.name"), draft.name},
+		{i18n.T("config.network.vm_type"), draft.vmType},
+		{i18n.T("config.network.symbol"), draft.symbol},
+	} {
+		if strings.TrimSpace(required.value) == "" {
+			fmt.Println(theme.Error(fmt.Sprintf(i18n.T("config.network.required"), required.label)))
+			return false, nil
+		}
 	}
 	chainID, err := parseNetworkInt(draft.chainID, i18n.T("config.network.chain_id"))
 	if err != nil {
 		fmt.Println(theme.Error(err.Error()))
-		return nil
+		return false, nil
 	}
 	decimals, err := parseNetworkDecimals(draft.decimals)
 	if err != nil {
 		fmt.Println(theme.Error(err.Error()))
-		return nil
-	}
-	printNetworkSummary(draft)
-	confirm := false
-	if err := survey.AskOne(&survey.Confirm{Message: i18n.T("config.network.confirm"), Default: false}, &confirm, theme.SurveyOpts()...); err != nil {
-		return handleSurveyError(err)
-	}
-	if !confirm {
-		return nil
+		return false, nil
 	}
 	spin := render.StartSpinner(i18n.T("config.network.validating"))
 	added, err := a.config.AddNetwork(ctx, configsvc.NetworkDraft{
@@ -326,24 +409,28 @@ func (a *App) saveNetwork(ctx context.Context, draft *networkDraft) error {
 		NativeSymbol:   draft.symbol,
 		NativeDecimals: decimals,
 		RPCs:           draft.rpcs,
+		Explorer:       draft.explorer,
 	})
 	if err != nil {
 		spin.Error(err.Error())
-		return err
+		return false, err
 	}
 	spin.Success(fmt.Sprintf(i18n.T("config.network.saved"), added.Slug))
 	for _, warning := range added.Warnings {
 		fmt.Println(theme.Warning(networkWarningText(warning)))
 	}
 	if err := a.reloadRegistries(); err != nil {
-		return err
+		return false, err
 	}
-	return nil
+	return true, nil
 }
 
 func networkWarningText(warning configsvc.Warning) string {
-	if warning.Kind == configsvc.WarningRPCSkipped {
+	switch warning.Kind {
+	case configsvc.WarningRPCSkipped:
 		return fmt.Sprintf(i18n.T("config.network.warn.rpc_skipped"), warning.Index, warning.Detail)
+	case configsvc.WarningSourceFailed:
+		return fmt.Sprintf(i18n.T("config.network.warn.source_failed"), warning.Detail)
 	}
 	return i18n.T("config.network.warn.no_explorer")
 }
@@ -375,17 +462,37 @@ func parseNetworkDecimals(value string) (uint8, error) {
 func printNetworkSummary(draft *networkDraft) {
 	fmt.Println()
 	fmt.Println(theme.Title(i18n.T("config.network.summary")))
-	fmt.Println(summaryRow(i18n.T("config.network.name"), draft.name))
+	fmt.Println(summaryRowRequired(i18n.T("config.network.name"), draft.name))
 	fmt.Println(summaryRow(i18n.T("config.network.chain_id"), draft.chainID))
-	fmt.Println(summaryRow(i18n.T("config.network.vm_type"), draft.vmType))
-	fmt.Println(summaryRow(i18n.T("config.network.symbol"), draft.symbol))
-	fmt.Println(summaryRow(i18n.T("config.network.decimals"), draft.decimals))
+	fmt.Println(summaryRowRequired(i18n.T("config.network.vm_type"), draft.vmType))
+	fmt.Println(summaryRowRequired(i18n.T("config.network.symbol"), draft.symbol))
+	fmt.Println(summaryRowRequired(i18n.T("config.network.decimals"), draft.decimals))
+	fmt.Println(summaryRow(i18n.T("config.network.explorer"), draft.explorer))
 	rpcValue := i18n.T("config.network.rpc.none")
 	if len(draft.rpcs) > 0 {
-		rpcValue = strings.Join(draft.rpcs, ", ")
+		masked := make([]string, 0, len(draft.rpcs))
+		for _, rpc := range draft.rpcs {
+			masked = append(masked, logging.MaskRPCURL(rpc))
+		}
+		rpcValue = strings.Join(masked, ", ")
 	}
 	fmt.Println(summaryRow(i18n.T("config.network.rpc"), rpcValue))
+	sourceValue := i18n.T("config.network.source.none")
+	if len(draft.sources) > 0 {
+		sourceValue = strings.Join(draft.sources, ", ")
+	}
+	fmt.Println(summaryRow(i18n.T("config.network.source"), sourceValue))
+	for _, warning := range draft.warnings {
+		fmt.Println(theme.Warning(networkWarningText(warning)))
+	}
 	fmt.Println()
+}
+
+func summaryRowRequired(label, value string) string {
+	if strings.TrimSpace(value) == "" {
+		return "  " + theme.Label(label+": ") + theme.Error(i18n.T("config.network.missing"))
+	}
+	return summaryRow(label, value)
 }
 
 func summaryRow(label, value string) string {
