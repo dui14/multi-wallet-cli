@@ -115,6 +115,10 @@ var messages = map[string]string{
 	"config.network.save":           "Save network",
 	"config.network.back":           "Back",
 	"config.network.saved":          "Network %q added to networks.json.",
+
+	"config.network.warn.rpc_skipped": "RPC %d was skipped and not saved: %s",
+	"config.network.warn.no_explorer": "No block explorer is known for this chain; saved without an explorer link.",
+
 	"config.network.required":       "%s is required.",
 	"config.network.invalid":        "%s is invalid.",
 	"config.token.title":            "ADD TOKEN",
@@ -386,6 +390,10 @@ var vietnameseMessages = map[string]string{
 	"config.network.save":           "Lưu mạng",
 	"config.network.back":           "Quay lại",
 	"config.network.saved":          "Đã thêm mạng %q vào networks.json.",
+
+	"config.network.warn.rpc_skipped": "RPC %d bị bỏ qua và không được lưu: %s",
+	"config.network.warn.no_explorer": "Chưa biết block explorer cho chain này; đã lưu không có liên kết explorer.",
+
 	"config.network.required":       "%s là bắt buộc.",
 	"config.network.invalid":        "%s không hợp lệ.",
 	"config.token.title":            "THÊM TOKEN",

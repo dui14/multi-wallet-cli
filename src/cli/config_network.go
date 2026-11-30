@@ -319,7 +319,7 @@ func (a *App) saveNetwork(ctx context.Context, draft *networkDraft) error {
 		return nil
 	}
 	spin := render.StartSpinner(i18n.T("config.network.validating"))
-	slug, err := a.config.AddNetwork(ctx, configsvc.NetworkDraft{
+	added, err := a.config.AddNetwork(ctx, configsvc.NetworkDraft{
 		Name:           draft.name,
 		ChainID:        chainID,
 		VMType:         draft.vmType,
@@ -331,11 +331,21 @@ func (a *App) saveNetwork(ctx context.Context, draft *networkDraft) error {
 		spin.Error(err.Error())
 		return err
 	}
-	spin.Success(fmt.Sprintf(i18n.T("config.network.saved"), slug))
+	spin.Success(fmt.Sprintf(i18n.T("config.network.saved"), added.Slug))
+	for _, warning := range added.Warnings {
+		fmt.Println(theme.Warning(networkWarningText(warning)))
+	}
 	if err := a.reloadRegistries(); err != nil {
 		return err
 	}
 	return nil
+}
+
+func networkWarningText(warning configsvc.Warning) string {
+	if warning.Kind == configsvc.WarningRPCSkipped {
+		return fmt.Sprintf(i18n.T("config.network.warn.rpc_skipped"), warning.Index, warning.Detail)
+	}
+	return i18n.T("config.network.warn.no_explorer")
 }
 
 func parseNetworkInt(value, label string) (int64, error) {
