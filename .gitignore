@@ -3,6 +3,7 @@
 */wallets/
 */logs/
 */config/agent_config.json
+.codegraph/
 
 # Context
 .agents/
