@@ -21,6 +21,10 @@ func (a *App) runManageTokens(ctx context.Context) error {
 			return err
 		}
 		switch choice {
+		case manageList:
+			if err := printTokenList(); err != nil {
+				return err
+			}
 		case manageAdd:
 			if err := a.runAddToken(ctx); err != nil {
 				return err
@@ -35,12 +39,31 @@ func (a *App) runManageTokens(ctx context.Context) error {
 	}
 }
 
+func printTokenList() error {
+	tokens, err := config.LoadTokens(".")
+	if err != nil {
+		return err
+	}
+	networks, err := config.LoadNetworks(".")
+	if err != nil {
+		return err
+	}
+	table := tokenListTable(tokens, networks)
+	if len(table.Rows) == 0 {
+		fmt.Println(theme.Info(i18n.T("config.list_token.empty")))
+		return nil
+	}
+	table.Render()
+	return nil
+}
+
 func (a *App) askManageTokensMenu() (string, error) {
-	options := []string{i18n.T("config.add_token"), i18n.T("config.delete_token"), i18n.T("config.network.back")}
+	options := []string{i18n.T("config.list_token"), i18n.T("config.add_token"), i18n.T("config.delete_token"), i18n.T("config.network.back")}
 	values := map[string]string{
-		options[0]: manageAdd,
-		options[1]: manageDelete,
-		options[2]: menuBack,
+		options[0]: manageList,
+		options[1]: manageAdd,
+		options[2]: manageDelete,
+		options[3]: menuBack,
 	}
 	answer := ""
 	if err := survey.AskOne(&survey.Select{Message: i18n.T("config.token.menu"), Options: options}, &answer, theme.SurveyOpts()...); err != nil {

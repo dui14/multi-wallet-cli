@@ -296,6 +296,18 @@ var messages = map[string]string{
 	"unlock.explain.step1":          "• Encrypted wallet JSON file",
 	"unlock.explain.step2":          "• Master password (only you know)",
 	"unlock.explain.security":       "Even with JSON + password, hacker cannot decrypt. Key derived via Argon2id + AES-256-GCM, exists only in RAM after unlock.",
+
+	"config.list_network":       "List networks",
+	"config.list_token":         "List tokens",
+	"config.list_network.empty": "No networks configured.",
+	"config.list_token.empty":   "No tokens configured.",
+	"config.list.col.name":      "Name",
+	"config.list.col.chain_id":  "Chain ID",
+	"config.list.col.vm":        "VM",
+	"config.list.col.explorer":  "Explorer",
+	"config.list.col.symbol":    "Symbol",
+	"config.list.col.network":   "Network",
+	"config.list.col.address":   "Address",
 }
 
 var vietnameseMessages = map[string]string{
@@ -584,6 +596,18 @@ var vietnameseMessages = map[string]string{
 	"unlock.explain.step1":          "• File wallet JSON (đã mã hóa)",
 	"unlock.explain.step2":          "• Mật khẩu chính (chỉ bạn biết)",
 	"unlock.explain.security":       "Ngay cả hacker có cả file JSON + mật khẩu cũng không thể giải mã. Khóa được cấp phát bằng Argon2id + AES-256-GCM, chỉ tồn tại trong RAM sau khi unlock.",
+
+	"config.list_network":       "Danh sách mạng",
+	"config.list_token":         "Danh sách token",
+	"config.list_network.empty": "Chưa cấu hình mạng nào.",
+	"config.list_token.empty":   "Chưa cấu hình token nào.",
+	"config.list.col.name":      "Tên",
+	"config.list.col.chain_id":  "Chain ID",
+	"config.list.col.vm":        "VM",
+	"config.list.col.explorer":  "Explorer",
+	"config.list.col.symbol":    "Ký hiệu",
+	"config.list.col.network":   "Mạng",
+	"config.list.col.address":   "Địa chỉ",
 }
 
 func T(key string, args ...any) string {
