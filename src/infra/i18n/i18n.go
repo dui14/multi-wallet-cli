@@ -14,7 +14,7 @@ var messages = map[string]string{
 	"app.title":                     "Multi-Wallet CLI",
 	"app.lang":                      "EN",
 	"menu.status":                   "%d wallets unlocked · lang: %s",
-	"menu.help":                     "↑/↓ move · enter select · q quit",
+	"menu.help":                     "↑/↓ move · enter select",
 	"menu.transfer":                 "Transfer",
 	"menu.swap":                     "Swap",
 	"menu.bridge":                   "Bridge",
@@ -211,10 +211,6 @@ var messages = map[string]string{
 	"transfer.amount_different":     "Different amount per wallet",
 	"transfer.each_for":             "Amount of %s for %s",
 	"transfer.sources":              "Source wallets (multi-select)",
-	"transfer.mode_amount":          "How to compute each amount?",
-	"transfer.sweep":                "Send everything (default)",
-	"transfer.fixed":                "Fixed amount per wallet",
-	"transfer.keep":                 "Keep %s per wallet",
 	"transfer.check":                "Checking",
 	"transfer.checked":              "Pre-flight checks passed.",
 	"transfer.summary":              "SUMMARY",
@@ -308,13 +304,17 @@ var messages = map[string]string{
 	"config.list.col.symbol":    "Symbol",
 	"config.list.col.network":   "Network",
 	"config.list.col.address":   "Address",
+
+	"transfer.many_summary":   "%s · total %s · %d/%d wallets",
+	"transfer.wallet_amount":  "%s · %s (%s)",
+	"transfer.wallet_skipped": "%s · %s balance unavailable, skipped",
 }
 
 var vietnameseMessages = map[string]string{
 	"app.title":                     "Multi-Wallet CLI",
 	"app.lang":                      "VI",
 	"menu.status":                   "%d ví đã mở khóa · ngôn ngữ: %s",
-	"menu.help":                     "↑/↓ di chuyển · enter chọn · q thoát",
+	"menu.help":                     "↑/↓ di chuyển · enter chọn",
 	"menu.transfer":                 "Chuyển tiền",
 	"menu.swap":                     "Đổi token",
 	"menu.bridge":                   "Bắc cầu",
@@ -511,10 +511,6 @@ var vietnameseMessages = map[string]string{
 	"transfer.amount_different":     "Khác nhau từng ví",
 	"transfer.each_for":             "Số %s cho %s",
 	"transfer.sources":              "Ví nguồn (chọn nhiều)",
-	"transfer.mode_amount":          "Cách tính số lượng?",
-	"transfer.sweep":                "Gửi toàn bộ (mặc định)",
-	"transfer.fixed":                "Số cố định mỗi ví",
-	"transfer.keep":                 "Giữ lại %s mỗi ví",
 	"transfer.check":                "Đang kiểm tra",
 	"transfer.checked":              "Đã kiểm tra tự động xong.",
 	"transfer.summary":              "TÓM TẮT",
@@ -608,6 +604,10 @@ var vietnameseMessages = map[string]string{
 	"config.list.col.symbol":    "Ký hiệu",
 	"config.list.col.network":   "Mạng",
 	"config.list.col.address":   "Địa chỉ",
+
+	"transfer.many_summary":   "%s · tổng %s · %d/%d ví",
+	"transfer.wallet_amount":  "%s · %s (%s)",
+	"transfer.wallet_skipped": "%s · %s: không đọc được số dư, bỏ qua",
 }
 
 func T(key string, args ...any) string {

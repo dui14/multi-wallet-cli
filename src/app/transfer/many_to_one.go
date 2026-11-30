@@ -53,6 +53,26 @@ func (f *Flow) buildManyToOne(ctx context.Context, req Request) (Plan, error) {
 	return *plan, nil
 }
 
+const (
+	skipZeroBalance         = "zero balance"
+	skipInsufficientBalance = "insufficient balance"
+	skipNoAmount            = "no amount set"
+)
+
+func sourceFixedAmount(item TokenLine, address string) (*big.Int, string) {
+	if item.PerSource == nil && item.PerSourceMax == nil {
+		return item.Amount, ""
+	}
+	key := normalizeEVMAddress(address)
+	if value, ok := item.PerSource[key]; ok && value != nil {
+		return value, ""
+	}
+	if item.PerSourceMax[key] {
+		return nil, ""
+	}
+	return nil, skipNoAmount
+}
+
 func (f *Flow) manyToOneLine(ctx context.Context, source wallet.PublicWallet, recipient string, item TokenLine) (LinePlan, string, error) {
 	resolved, err := f.loadMeta(ctx, item)
 	if err != nil {
@@ -63,26 +83,38 @@ func (f *Flow) manyToOneLine(ctx context.Context, source wallet.PublicWallet, re
 		return LinePlan{}, "", err
 	}
 	if balance.Sign() == 0 {
-		return LinePlan{}, "zero balance", nil
+		return LinePlan{}, skipZeroBalance, nil
 	}
 	amount := new(big.Int).Set(balance)
-	if resolved.Native {
+	fixed, skipReason := sourceFixedAmount(item, source.Address)
+	if skipReason != "" {
+		return LinePlan{}, skipReason, nil
+	}
+	switch {
+	case fixed != nil:
+		if fixed.Sign() <= 0 {
+			return LinePlan{}, "", fmt.Errorf("%s: amount must be greater than zero", item.Symbol)
+		}
+		if fixed.Cmp(balance) >= 0 {
+			return LinePlan{}, skipInsufficientBalance, nil
+		}
+		amount = new(big.Int).Set(fixed)
+		if resolved.Native {
+			resolved.Max = false
+			resolved.Amount = new(big.Int).Set(fixed)
+		}
+	case resolved.Native:
 		resolved.Max = true
 		resolved.Keep = item.Keep
 		amount = big.NewInt(0)
-	} else if item.Amount != nil {
-		if err := requireBelowBalance(item.Symbol, []*big.Int{item.Amount}, balance, false); err != nil {
-			return LinePlan{}, "", err
-		}
-		amount = new(big.Int).Set(item.Amount)
-	} else if item.Keep != nil && item.Keep.Sign() > 0 {
+	case item.Keep != nil && item.Keep.Sign() > 0:
 		if item.Keep.Cmp(balance) >= 0 {
 			return LinePlan{}, "", fmt.Errorf("%s: amount must be less than the balance", item.Symbol)
 		}
 		amount = new(big.Int).Sub(balance, item.Keep)
 	}
 	if !resolved.Native && amount.Sign() <= 0 {
-		return LinePlan{}, "zero balance", nil
+		return LinePlan{}, skipZeroBalance, nil
 	}
 	line := f.transferLine(source, recipient, resolved, amount)
 	line.Kind = KindTransfer

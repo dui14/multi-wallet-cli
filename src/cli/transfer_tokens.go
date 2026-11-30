@@ -95,6 +95,10 @@ func (a *App) askTransferTokenChoices(ctx context.Context, draft transferDraft, 
 	if err != nil {
 		return nil, err
 	}
+	return a.pickTokenLines(ctx, draft, options, byLabel)
+}
+
+func (a *App) pickTokenLines(ctx context.Context, draft transferDraft, options []string, byLabel map[string]transferapp.TokenLine) ([]transferapp.TokenLine, error) {
 	selected := []string{}
 	if err := survey.AskOne(&survey.MultiSelect{Message: i18n.T("transfer.tokens"), Options: options}, &selected, theme.SurveyOpts()...); err != nil {
 		return nil, handleSurveyError(err)
@@ -211,20 +215,6 @@ func (a *App) walletTokenBalance(ctx context.Context, draft transferDraft, owner
 	return flow.TokenBalance(ctx, address)
 }
 
-func (a *App) tightestBalance(ctx context.Context, draft transferDraft, owners []wallet.PublicWallet, line transferapp.TokenLine) (*big.Int, error) {
-	var tight *big.Int
-	for _, owner := range owners {
-		balance, err := a.walletTokenBalance(ctx, draft, owner, line)
-		if err != nil {
-			return nil, err
-		}
-		if tight == nil || balance.Cmp(tight) < 0 {
-			tight = balance
-		}
-	}
-	return tight, nil
-}
-
 func (a *App) askTokenAmount(item *transferapp.TokenLine) error {
 	label := fmt.Sprintf(i18n.T("transfer.amount_for"), item.Symbol)
 	value, blank, err := a.askBoundedAmount(item.Symbol, item.Decimals, item.Balance, 1, label, true)
@@ -256,7 +246,7 @@ func (a *App) askBoundedAmount(symbol string, decimals uint8, balance *big.Int, 
 			fmt.Println(theme.Error(symbol + ": " + err.Error()))
 			continue
 		}
-		check := amount.LessThanBalance(value, balance)
+		check := validateSourceAmount(value, balance)
 		if count > 1 {
 			check = amount.RepeatedLessThanBalance(value, count, balance)
 		}

@@ -148,12 +148,13 @@ func (a *App) askManyToOneForm(ctx context.Context, unlocked *wallet.WalletSet, 
 	}
 	request.From = sources[0]
 	request.Froms = sources
-	allTokens, err := a.askTransferTokenChoices(ctx, draft, sources[0], true)
+	book := newSourceBalanceBook(sources)
+	allTokens, err := a.askManyToOneTokenChoices(ctx, draft, book)
 	if err != nil {
 		return request, err
 	}
 	request.Tokens = allTokens
-	if err := a.askManyToOneAmounts(ctx, draft, &request); err != nil {
+	if err := a.askManyToOneAmounts(ctx, draft, &request, book); err != nil {
 		return request, err
 	}
 	to, err := a.askDestinationSingle(unlocked, draft.network.VMType)
