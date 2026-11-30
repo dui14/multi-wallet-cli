@@ -119,63 +119,91 @@ func ProviderModels() map[string]string {
 	return models
 }
 
+type WarningKind string
+
+const (
+	WarningRPCSkipped     WarningKind = "rpc_skipped"
+	WarningExplorerAbsent WarningKind = "explorer_absent"
+)
+
+// Warning is a non-fatal outcome of AddNetwork. Index is the 1-based RPC
+// position for WarningRPCSkipped and Detail carries an already masked reason.
+type Warning struct {
+	Kind   WarningKind
+	Index  int
+	Detail string
+}
+
+// AddNetworkResult reports the saved slug and any non-fatal warnings.
+type AddNetworkResult struct {
+	Slug     string
+	Warnings []Warning
+}
+
 // AddNetwork validates a custom network draft, derives the slug and any missing
 // chain fields, then persists it into networks.json.
-func (s *Service) AddNetwork(ctx context.Context, draft NetworkDraft) (string, error) {
+func (s *Service) AddNetwork(ctx context.Context, draft NetworkDraft) (AddNetworkResult, error) {
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return AddNetworkResult{}, err
 	}
 	name := strings.TrimSpace(draft.Name)
 	if name == "" {
-		return "", fmt.Errorf("%w: network name is required", errcodes.ErrInvalidInput)
+		return AddNetworkResult{}, fmt.Errorf("%w: network name is required", errcodes.ErrInvalidInput)
 	}
 	slug := slugify(name)
 	if slug == "" {
-		return "", fmt.Errorf("%w: network name must contain letters or digits", errcodes.ErrInvalidInput)
+		return AddNetworkResult{}, fmt.Errorf("%w: network name must contain letters or digits", errcodes.ErrInvalidInput)
 	}
 	vmType := strings.ToLower(strings.TrimSpace(draft.VMType))
 	if !supportedVMTypes[vmType] {
-		return "", fmt.Errorf("%w: vmType must be evm, svm, tvm, or move", errcodes.ErrInvalidInput)
+		return AddNetworkResult{}, fmt.Errorf("%w: vmType must be evm, svm, tvm, or move", errcodes.ErrInvalidInput)
 	}
 	if draft.NativeDecimals > maxTokenDecimals {
-		return "", fmt.Errorf("%w: native decimals must be 0-%d", errcodes.ErrInvalidInput, maxTokenDecimals)
+		return AddNetworkResult{}, fmt.Errorf("%w: native decimals must be 0-%d", errcodes.ErrInvalidInput, maxTokenDecimals)
 	}
 	symbol := strings.ToUpper(strings.TrimSpace(draft.NativeSymbol))
 	if symbol == "" {
-		return "", fmt.Errorf("%w: native symbol is required", errcodes.ErrInvalidInput)
+		return AddNetworkResult{}, fmt.Errorf("%w: native symbol is required", errcodes.ErrInvalidInput)
 	}
 	rpcs, err := sanitizeRPCs(draft.RPCs)
 	if err != nil {
-		return "", err
+		return AddNetworkResult{}, err
 	}
 	networks, err := config.LoadNetworks(s.baseDir)
 	if err != nil {
-		return "", err
+		return AddNetworkResult{}, err
 	}
 	if _, exists := networks[slug]; exists {
-		return "", fmt.Errorf("%w: network %q already exists", errcodes.ErrInvalidInput, slug)
+		return AddNetworkResult{}, fmt.Errorf("%w: network %q already exists", errcodes.ErrInvalidInput, slug)
 	}
 	network := buildNetwork(draft, slug, name, vmType, symbol, rpcs)
-	identity, err := s.validateNetwork(ctx, networks, slug, vmType, draft, network, rpcs)
+	validation, err := s.validateNetwork(ctx, networks, slug, vmType, draft, network, rpcs)
 	if err != nil {
-		return "", err
+		return AddNetworkResult{}, err
 	}
-	if err := resolveNetworkExplorer(&network, vmType, identity, draft.ChainID); err != nil {
-		return "", err
+	network.SeedRPCs = validation.Kept
+	result := AddNetworkResult{Slug: slug}
+	for _, skipped := range validation.Skipped {
+		result.Warnings = append(result.Warnings, Warning{Kind: WarningRPCSkipped, Index: skipped.Index, Detail: skipped.Reason})
+	}
+	if !resolveNetworkExplorer(&network, vmType, validation.Identity, draft.ChainID) {
+		result.Warnings = append(result.Warnings, Warning{Kind: WarningExplorerAbsent})
 	}
 	if err := config.SaveNetwork(s.baseDir, slug, network); err != nil {
-		return "", err
+		return AddNetworkResult{}, err
 	}
-	return slug, nil
+	return result, nil
 }
 
 // resolveNetworkExplorer fills network.Explorer from the chain id reported live
 // by eth_chainId (falling back to the declared chain id) so receipts and config
-// summaries can link to a working explorer. EVM networks must resolve to at
-// least one known explorer; non-EVM networks keep any explorer already present.
-func resolveNetworkExplorer(network *config.Network, vmType, identity string, declaredChainID int64) error {
-	if vmType != "evm" {
-		return nil
+// summaries can link to a working explorer. It reports false for an EVM network
+// whose explorer could not be resolved; that is not an error and the network is
+// saved with an empty explorer. Non-EVM networks keep any explorer already
+// present and report true.
+func resolveNetworkExplorer(network *config.Network, vmType, identity string, declaredChainID int64) bool {
+	if vmType != "evm" || network.Explorer != "" {
+		return true
 	}
 	chainID := declaredChainID
 	if strings.TrimSpace(identity) != "" {
@@ -183,17 +211,15 @@ func resolveNetworkExplorer(network *config.Network, vmType, identity string, de
 			chainID = parsed
 		}
 	}
-	if network.Explorer == "" {
-		if chainID == 0 {
-			return fmt.Errorf("%w: chain id required to resolve a block explorer", errcodes.ErrInvalidInput)
-		}
-		explorer := ExplorerForChainID(chainID)
-		if explorer == "" {
-			return fmt.Errorf("%w: no supported block explorer for chain id %d", errcodes.ErrInvalidInput, chainID)
-		}
-		network.Explorer = explorer
+	if chainID == 0 {
+		return false
 	}
-	return nil
+	explorer := ExplorerForChainID(chainID)
+	if explorer == "" {
+		return false
+	}
+	network.Explorer = explorer
+	return true
 }
 
 // DeleteNetwork removes a user-added network from networks.json.

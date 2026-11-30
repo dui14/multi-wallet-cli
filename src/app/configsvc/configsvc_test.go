@@ -42,7 +42,7 @@ func newTestService(t *testing.T) *Service {
 
 func TestAddNetwork_EVMSuccess(t *testing.T) {
 	service := newTestService(t)
-	slug, err := service.AddNetwork(context.Background(), NetworkDraft{
+	added, err := service.AddNetwork(context.Background(), NetworkDraft{
 		Name:           "Linea Mainnet",
 		ChainID:        59144,
 		VMType:         "EVM",
@@ -53,14 +53,14 @@ func TestAddNetwork_EVMSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slug != "linea-mainnet" {
-		t.Fatalf("slug = %q, want linea-mainnet", slug)
+	if added.Slug != "linea-mainnet" {
+		t.Fatalf("slug = %q, want linea-mainnet", added.Slug)
 	}
 }
 
 func TestAddNetwork_SVMAutoFill(t *testing.T) {
 	service := newTestService(t)
-	slug, err := service.AddNetwork(context.Background(), NetworkDraft{
+	added, err := service.AddNetwork(context.Background(), NetworkDraft{
 		Name:           "Eclipse",
 		VMType:         "svm",
 		NativeSymbol:   "ETH",
@@ -70,8 +70,8 @@ func TestAddNetwork_SVMAutoFill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slug != "eclipse" {
-		t.Fatalf("slug = %q, want eclipse", slug)
+	if added.Slug != "eclipse" {
+		t.Fatalf("slug = %q, want eclipse", added.Slug)
 	}
 }
 
@@ -169,8 +169,8 @@ func TestExplorerForChainID(t *testing.T) {
 
 func TestResolveNetworkExplorer_UsesLiveIdentity(t *testing.T) {
 	network := config.Network{}
-	if err := resolveNetworkExplorer(&network, "evm", "56", 0); err != nil {
-		t.Fatal(err)
+	if !resolveNetworkExplorer(&network, "evm", "56", 0) {
+		t.Fatal("expected explorer to resolve")
 	}
 	if network.Explorer != "https://bscscan.com/" {
 		t.Fatalf("explorer = %q, want bscscan", network.Explorer)
@@ -179,25 +179,25 @@ func TestResolveNetworkExplorer_UsesLiveIdentity(t *testing.T) {
 
 func TestResolveNetworkExplorer_FallsBackToDeclaredChainID(t *testing.T) {
 	network := config.Network{}
-	if err := resolveNetworkExplorer(&network, "evm", "", 137); err != nil {
-		t.Fatal(err)
+	if !resolveNetworkExplorer(&network, "evm", "", 137) {
+		t.Fatal("expected explorer to resolve")
 	}
 	if network.Explorer != "https://polygonscan.com/" {
 		t.Fatalf("explorer = %q, want polygonscan", network.Explorer)
 	}
 }
 
-func TestResolveNetworkExplorer_RequiresKnownExplorer(t *testing.T) {
+func TestResolveNetworkExplorer_ReportsUnknownExplorer(t *testing.T) {
 	network := config.Network{}
-	if err := resolveNetworkExplorer(&network, "evm", "999999", 0); !errors.Is(err, errcodes.ErrInvalidInput) {
-		t.Fatalf("expected ErrInvalidInput for unknown chain, got %v", err)
+	if resolveNetworkExplorer(&network, "evm", "999999", 0) {
+		t.Fatal("expected unresolved explorer for unknown chain")
 	}
 }
 
 func TestResolveNetworkExplorer_KeepsExistingExplorer(t *testing.T) {
 	network := config.Network{Explorer: "https://custom.example/"}
-	if err := resolveNetworkExplorer(&network, "evm", "56", 0); err != nil {
-		t.Fatal(err)
+	if !resolveNetworkExplorer(&network, "evm", "56", 0) {
+		t.Fatal("expected existing explorer to count as resolved")
 	}
 	if network.Explorer != "https://custom.example/" {
 		t.Fatalf("explorer = %q, want the existing value kept", network.Explorer)
@@ -206,8 +206,8 @@ func TestResolveNetworkExplorer_KeepsExistingExplorer(t *testing.T) {
 
 func TestResolveNetworkExplorer_SkipsNonEVM(t *testing.T) {
 	network := config.Network{}
-	if err := resolveNetworkExplorer(&network, "svm", "", 0); err != nil {
-		t.Fatal(err)
+	if !resolveNetworkExplorer(&network, "svm", "", 0) {
+		t.Fatal("expected non-EVM to count as resolved")
 	}
 	if network.Explorer != "" {
 		t.Fatalf("explorer = %q, want empty for non-EVM", network.Explorer)

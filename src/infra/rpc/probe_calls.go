@@ -117,7 +117,7 @@ func (p *Prober) post(ctx context.Context, rawURL string, payload []byte, decode
 	defer cancel()
 	request, err := http.NewRequestWithContext(withTimeout, http.MethodPost, rawURL, bytes.NewReader(payload))
 	if err != nil {
-		return fmt.Errorf("build probe for %s: %w", maskEndpoint(rawURL), err)
+		return fmt.Errorf("build probe for %s failed", maskEndpoint(rawURL))
 	}
 	request.Header.Set("Content-Type", "application/json")
 	response, err := p.client.Do(request)
@@ -133,10 +133,10 @@ func (p *Prober) post(ctx context.Context, rawURL string, payload []byte, decode
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 64*1024))
 	if err != nil {
-		return fmt.Errorf("read probe %s: %w", maskEndpoint(rawURL), err)
+		return fmt.Errorf("read probe %s failed", maskEndpoint(rawURL))
 	}
 	if err := json.Unmarshal(body, decoded); err != nil {
-		return fmt.Errorf("decode probe %s: %w", maskEndpoint(rawURL), err)
+		return fmt.Errorf("decode probe %s failed", maskEndpoint(rawURL))
 	}
 	return nil
 }
