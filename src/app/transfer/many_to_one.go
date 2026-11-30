@@ -58,6 +58,7 @@ const (
 	skipZeroBalance         = "zero balance"
 	skipInsufficientBalance = "insufficient balance"
 	skipNoAmount            = "no amount set"
+	skipShareRoundsToZero   = "share rounds to zero"
 )
 
 func sourceFixedAmount(item TokenLine, address string) (*big.Int, string) {

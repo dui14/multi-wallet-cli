@@ -83,6 +83,9 @@ func (a *App) askTransferTokens(ctx context.Context, draft transferDraft, owner 
 		return nil, err
 	}
 	for index := range lines {
+		if skipEmptyToken(&lines[index]) {
+			continue
+		}
 		if askErr := a.askTokenAmount(&lines[index]); askErr != nil {
 			return nil, askErr
 		}
@@ -213,6 +216,25 @@ func (a *App) walletTokenBalance(ctx context.Context, draft transferDraft, owner
 		address = line.Address
 	}
 	return flow.TokenBalance(ctx, address)
+}
+
+func hasZeroBalance(line transferapp.TokenLine) bool {
+	return line.Balance != nil && line.Balance.Sign() == 0
+}
+
+func skippedTokenText(line transferapp.TokenLine) string {
+	return i18n.T("transfer.token_skipped", line.Symbol, amount.Format(line.Balance, line.Decimals))
+}
+
+func skipEmptyToken(line *transferapp.TokenLine) bool {
+	if !hasZeroBalance(*line) {
+		return false
+	}
+	fmt.Println(theme.Help(skippedTokenText(*line)))
+	line.SkipZero = true
+	line.Max = false
+	line.Amount = nil
+	return true
 }
 
 func (a *App) askTokenAmount(item *transferapp.TokenLine) error {

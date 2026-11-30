@@ -115,6 +115,9 @@ func (a *App) fillEqualAmounts(request *transferapp.Request) error {
 	count := len(request.Recipients)
 	for index := range request.Tokens {
 		token := &request.Tokens[index]
+		if skipEmptyToken(token) {
+			continue
+		}
 		tag := i18n.T("transfer.recipients_count", token.Symbol, amount.Format(token.Balance, token.Decimals), count)
 		label := fmt.Sprintf(i18n.T("transfer.amount_for"), tag)
 		value, blank, err := a.askBoundedAmount(token.Symbol, token.Decimals, token.Balance, count, label, true, token.Native)
@@ -135,6 +138,9 @@ func (a *App) fillEqualAmounts(request *transferapp.Request) error {
 func (a *App) fillSplitEach(request *transferapp.Request) error {
 	for index := range request.Tokens {
 		token := &request.Tokens[index]
+		if skipEmptyToken(token) {
+			continue
+		}
 		for {
 			complete, err := a.askSplitForToken(token, request.Recipients)
 			if err != nil {
