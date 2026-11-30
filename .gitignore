@@ -10,6 +10,7 @@ ai-context/
 docs/
 .github/copilot-instructions.md
 .cursor/
+.claude/
 .vscode/
 *.txt
 spec/
