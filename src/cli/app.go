@@ -16,6 +16,7 @@ import (
 	"multi-wallet-cli/cli/theme"
 	"multi-wallet-cli/domain/errcodes"
 	"multi-wallet-cli/infra/aggregator/relay"
+	"multi-wallet-cli/infra/chainlist"
 	"multi-wallet-cli/infra/crypto"
 	"multi-wallet-cli/infra/evm"
 	"multi-wallet-cli/infra/i18n"
@@ -61,7 +62,11 @@ func Run(ctx context.Context, opts Options) error {
 	relayEngine := relayexec.NewEngine(relayClient, evm.NewClient(), signer.sign, chainResolver(networks))
 	swapService := swapapp.NewService(networks, tokens, relayEngine, txLogger)
 	bridgeService := bridgeapp.NewService(networks, tokens, relayEngine, txLogger)
-	app := &App{wallets: walletsvc.New(repo), config: configsvc.New(repo, "."), balance: balanceService, transfer: transferService, swap: swapService, bridge: bridgeService, signer: signer, txLogger: txLogger}
+	metadataSources := configsvc.WithChainMetadata(
+		configsvc.MetadataSource{Name: "relay", Source: relay.NewMetadataSource(relayClient)},
+		configsvc.MetadataSource{Name: "chainlist", Source: chainlist.New("")},
+	)
+	app := &App{wallets: walletsvc.New(repo), config: configsvc.New(repo, ".", metadataSources), balance: balanceService, transfer: transferService, swap: swapService, bridge: bridgeService, signer: signer, txLogger: txLogger}
 	defer app.wallets.Zeroize()
 	defer func() { crypto.Zeroize(app.master) }()
 	defer txLogger.Close()

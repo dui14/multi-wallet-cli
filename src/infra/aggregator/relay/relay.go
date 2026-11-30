@@ -19,6 +19,7 @@ const (
 	statusPath     = "/intents/status/v3"
 	apiKeyEnv      = "RELAY_API_KEY"
 	requestTimeout = 30 * time.Second
+	maxBodyBytes   = 32 << 20
 )
 
 // NativeSentinel is the Relay address that denotes a chain's native coin.
@@ -93,9 +94,35 @@ type QuoteResponse struct {
 
 // Chain describes a Relay-supported chain and its virtual machine type.
 type Chain struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	VMType string `json:"vmType"`
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	DisplayName string   `json:"displayName"`
+	VMType      string   `json:"vmType"`
+	ExplorerURL string   `json:"explorerUrl"`
+	HTTPRPCURL  string   `json:"httpRpcUrl"`
+	Currency    Currency `json:"currency"`
+}
+
+type chainsPayload []Chain
+
+func (p *chainsPayload) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '{' {
+		var wrapped struct {
+			Chains []Chain `json:"chains"`
+		}
+		if err := json.Unmarshal(trimmed, &wrapped); err != nil {
+			return err
+		}
+		*p = wrapped.Chains
+		return nil
+	}
+	var list []Chain
+	if err := json.Unmarshal(trimmed, &list); err != nil {
+		return err
+	}
+	*p = list
+	return nil
 }
 
 // Status is a normalized Relay intent lifecycle value.
@@ -166,11 +193,11 @@ func (c *Client) Quote(ctx context.Context, request QuoteRequest) (*QuoteRespons
 
 // Chains lists Relay-supported chains with their virtual machine type.
 func (c *Client) Chains(ctx context.Context) ([]Chain, error) {
-	var chains []Chain
-	if err := c.get(ctx, chainsPath, &chains); err != nil {
+	var payload chainsPayload
+	if err := c.get(ctx, chainsPath, &payload); err != nil {
 		return nil, err
 	}
-	return chains, nil
+	return payload, nil
 }
 
 // Status polls the intent lifecycle for a quote's requestId.
@@ -208,9 +235,12 @@ func (c *Client) do(request *http.Request, target any) error {
 		return fmt.Errorf("relay request failed: %w", err)
 	}
 	defer response.Body.Close()
-	payload, err := io.ReadAll(response.Body)
+	payload, err := io.ReadAll(io.LimitReader(response.Body, maxBodyBytes+1))
 	if err != nil {
 		return fmt.Errorf("read relay response: %w", err)
+	}
+	if len(payload) > maxBodyBytes {
+		return fmt.Errorf("relay response exceeds %d bytes", maxBodyBytes)
 	}
 	if response.StatusCode == http.StatusTooManyRequests {
 		return fmt.Errorf("relay rate limited")
