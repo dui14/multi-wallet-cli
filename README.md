@@ -1,6 +1,8 @@
 # Multi-Wallet CLI
 
-Local command-line tool for moving funds across many wallets. Keys stay on your machine. An interactive menu and a natural-language agent both stop for your confirmation before anything is signed.
+![CI](https://github.com/dui14/multi-wallet-cli/actions/workflows/ci.yml/badge.svg) ![Go](https://img.shields.io/badge/go-1.25-00ADD8)
+
+Local command-line tool for moving funds across many wallets. Keys stay on your machine. Every plan stops for your confirmation before anything is signed.
 
 Video Demo: https://youtu.be/pKRjosJ5gqo
 
@@ -8,6 +10,7 @@ Video Demo: https://youtu.be/pKRjosJ5gqo
 - [Tech](#tech)
 - [Security](#security)
 - [Features](#features)
+- [Roadmap](#roadmap)
 - [How to use](#how-to-use)
 - [Warning](#warning)
 - [Deploy the executor](#deploy-the-executor)
@@ -26,7 +29,7 @@ Video Demo: https://youtu.be/pKRjosJ5gqo
 Managing multiple on-chain wallets typically relies on browser extensions, hosted bots, or loose script files that store raw private keys insecurely. This local alternative is built to **protect on-chain assets securely** and **explore systems engineering and cryptography**, ensuring you **don't put all your eggs in one basket**.
 
 - One master password unlocks every wallet into RAM. The encrypted JSON alone is not enough.
-- Transfer, swap, bridge, and balance run from the terminal across EVM and Solana, without a server account.
+- Transfer and balance run from the terminal across EVM and Solana, and swap and bridge run on EVM chains, without a server account.
 - Same-owner EVM transfers batch into one transaction when the chain is ready. Many source wallets still sign separately, in parallel.
 - Swap and bridge quotes come from Relay Protocol. You see the plan and confirm it before the CLI signs.
 - English and Vietnamese prompts use the same actions.
@@ -43,6 +46,7 @@ Managing multiple on-chain wallets typically relies on browser extensions, hoste
 | Swap and bridge | Relay Protocol `POST /quote/v2` |
 | Batch transfer | Project executor in `contracts/src/EIP7702Executor.sol`. Address and code hash are pinned per chain in `src/networks.json` |
 | Config | JSON files. No database |
+| Tests | 260+ Go tests, run in GitHub Actions on every push and pull request |
 
 ## Security
 
@@ -118,17 +122,26 @@ You can use the `contracts.eip7702Executor` pins already listed in `src/networks
 - Same-chain swap and cross-chain bridge quote through Relay Protocol `POST /quote/v2`. This repo does not ship a swap or bridge contract.
 - Optional destination maps to Relay `recipient`.
 
+> Status: beta. EVM only, one source wallet per run. Solana steps from Relay are not signed yet.
+
 ### Config
 
 - Language, networks, tokens, and RPC.
 - English (default) or Tiếng Việt, applied live; add network or token after a summary confirm.
 - Agent provider: Gemini, OpenAI, Claude, or OpenRouter. The API key is entered hidden and stored encrypted.
 
-### Agent
+## Roadmap
 
-- English or Vietnamese request, then a plan you can confirm, edit, or cancel. The agent never receives the private keys.
-- Prompt → LLM function-calling → structured plan (transfer, swap, bridge, balance).
-- On confirm, the same app services as the menu run; signing uses in-RAM keys.
+| Feature | Status | Notes |
+|---|---|---|
+| Encrypted keystore (Argon2id + keyfile + AES-256-GCM) | Done | |
+| Transfer 1→1, 1→many, many→1 (EVM) | Done | Source wallets run in parallel. To change how many run at once, edit `limiter := make(chan struct{}, 6)` in `src/app/transfer/run.go` and replace `6`. Higher values send more requests to your RPCs and can hit rate limits |
+| Balance (EVM + Solana) | Done | Parallel, JSON-RPC batched |
+| Config: language, networks, tokens | Done | |
+| Swap and bridge across EVM and Solana via Relay | In progress | Currently in the testing phase |
+| Multi-wallet swap and bridge | Planned | |
+| AI agent (natural language → plan → confirm) | In progress | Provider and API key can already be saved in Config. The agent will never receive private keys |
+| Mint NFT on OPENSEA | In progress | |
 
 ## How to use
 
