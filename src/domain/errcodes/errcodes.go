@@ -11,4 +11,5 @@ var (
 	ErrWalletCorrupted   = errors.New("wallet keystore corrupted")
 	ErrUnsupportedKind   = errors.New("unsupported wallet kind")
 	ErrInterrupted       = errors.New("operation interrupted")
+	ErrWalletNotFound    = errors.New("wallet not found")
 )

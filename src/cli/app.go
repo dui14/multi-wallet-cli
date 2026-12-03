@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+
+	"golang.org/x/term"
 
 	balanceapp "multi-wallet-cli/app/balance"
 	bridgeapp "multi-wallet-cli/app/bridge"
@@ -15,6 +18,7 @@ import (
 	"multi-wallet-cli/app/walletsvc"
 	"multi-wallet-cli/cli/theme"
 	"multi-wallet-cli/domain/errcodes"
+	"multi-wallet-cli/domain/wallet"
 	"multi-wallet-cli/infra/aggregator/relay"
 	"multi-wallet-cli/infra/chainlist"
 	"multi-wallet-cli/infra/crypto"
@@ -23,6 +27,8 @@ import (
 	"multi-wallet-cli/infra/keystore"
 	"multi-wallet-cli/infra/logcsv"
 )
+
+var errSetupRequired = errors.New("setup required")
 
 type Options struct {
 	Setup bool
@@ -77,15 +83,59 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.Setup {
 		return app.RunSetup(ctx)
 	}
-	unlocked, err := app.RunUnlock(ctx)
-	if err != nil {
-		if errors.Is(err, errcodes.ErrNoWallets) {
+	return app.runSession(ctx)
+}
+
+func (a *App) runSession(ctx context.Context) error {
+	for {
+		unlocked, err := a.startSession(ctx)
+		if err != nil {
+			if errors.Is(err, errcodes.ErrNoWallets) {
+				return nil
+			}
+			return err
+		}
+		if unlocked == nil {
 			return nil
 		}
-		return err
+		a.signer.set(unlocked)
+		err = a.RunMenu(ctx, unlocked)
+		if !errors.Is(err, errSetupRequired) {
+			return err
+		}
+		crypto.Zeroize(a.master)
+		a.master = nil
 	}
-	app.signer.set(unlocked)
-	return app.RunMenu(ctx, unlocked)
+}
+
+func (a *App) startSession(ctx context.Context) (*wallet.WalletSet, error) {
+	hasWallets, err := a.wallets.HasWallets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if hasWallets || !term.IsTerminal(int(os.Stdin.Fd())) {
+		return a.RunUnlock(ctx)
+	}
+	outcome, err := a.runSetup(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	if outcome.added == 0 {
+		return nil, nil
+	}
+	defer outcome.release()
+	count, err := a.wallets.WalletFileCount(ctx)
+	if err != nil {
+		return nil, err
+	}
+	set, spin, err := a.unlockWith(ctx, outcome.password, outcome.keyFile, count)
+	if err != nil {
+		spin.Error(walletsvc.UserMessage(err))
+		return nil, err
+	}
+	spin.Success(i18n.T("unlock.success", set.Count()))
+	reportUnlockFailures(set)
+	return set, nil
 }
 
 func handleSurveyError(err error) error {

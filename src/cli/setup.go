@@ -19,40 +19,65 @@ import (
 	"multi-wallet-cli/infra/keyfile"
 )
 
+type setupOutcome struct {
+	added    int
+	password []byte
+	keyFile  []byte
+}
+
+func (o setupOutcome) release() {
+	crypto.Zeroize(o.password)
+	crypto.Zeroize(o.keyFile)
+}
+
 func (a *App) RunSetup(ctx context.Context) error {
+	_, err := a.runSetup(ctx, false)
+	return err
+}
+
+func (a *App) runSetup(ctx context.Context, keepSession bool) (outcome setupOutcome, err error) {
 	printTitleBanner()
 	printUnlockExplain()
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
-		return errors.New(i18n.T("error.non_tty"))
+		return setupOutcome{}, errors.New(i18n.T("error.non_tty"))
 	}
 	keyFile, created, err := keyfile.Ensure()
 	if err != nil {
-		return fmt.Errorf("%s: %w", i18n.T("keyfile.ensure.failed"), err)
+		return setupOutcome{}, fmt.Errorf("%s: %w", i18n.T("keyfile.ensure.failed"), err)
 	}
-	defer crypto.Zeroize(keyFile)
+	handedOver := false
+	defer func() {
+		if !handedOver {
+			crypto.Zeroize(keyFile)
+		}
+	}()
 	if created {
 		path, _ := keyfile.Path()
 		fmt.Println(theme.Success(i18n.T("keyfile.created", path)))
 	}
 	hasWallets, err := a.wallets.HasWallets(ctx)
 	if err != nil {
-		return err
+		return setupOutcome{}, err
 	}
 	password, err := a.setupPassword(ctx, hasWallets)
 	if err != nil {
-		return err
+		return setupOutcome{}, err
 	}
-	defer crypto.Zeroize(password)
+	defer func() {
+		if !handedOver {
+			crypto.Zeroize(password)
+		}
+	}()
 	if hasWallets {
 		count, err := a.wallets.WalletFileCount(ctx)
 		if err != nil {
-			return err
+			return setupOutcome{}, err
 		}
 		spin := render.StartSpinner(i18n.T("unlock.loading", count))
 		set, err := a.wallets.UnlockAll(ctx, password, keyFile)
 		if err != nil {
 			spin.Error(walletsvc.UserMessage(err))
-			return err
+			return setupOutcome{}, err
 		}
 		spin.Success(i18n.T("unlock.success", set.Count()))
 		for _, item := range set.Items() {
@@ -68,16 +93,16 @@ func (a *App) RunSetup(ctx context.Context) error {
 				Default: true,
 			}, &addWallet, theme.SurveyOpts()...)
 			if err := handleSurveyError(err); err != nil {
-				return err
+				return setupOutcome{}, err
 			}
 			if !addWallet {
 				break
 			}
 		}
-		result, err := a.setupWallet(ctx, password, keyFile)
+		result, err := a.collectWallet(ctx, password, keyFile, false)
 		if err != nil {
 			if err.Error() == "interrupt" {
-				return handleSurveyError(err)
+				return setupOutcome{}, handleSurveyError(err)
 			}
 			fmt.Println(theme.Error(walletsvc.UserMessage(err)))
 			continue
@@ -90,18 +115,23 @@ func (a *App) RunSetup(ctx context.Context) error {
 			Default: true,
 		}, &addAnother, theme.SurveyOpts()...)
 		if err := handleSurveyError(err); err != nil {
-			return err
+			return setupOutcome{}, err
 		}
 		if !addAnother {
 			break
 		}
 	}
 	if added == 0 {
-		fmt.Println(theme.Info(i18n.T("setup.summary.empty")))
-		return nil
+		fmt.Println(theme.Info(i18n.T("setup.summary.empty", binaryName())))
+		return setupOutcome{}, nil
 	}
-	fmt.Println(theme.Success(i18n.T("setup.summary.success", added)))
-	return nil
+	if keepSession {
+		fmt.Println(theme.Success(i18n.T("setup.summary.continue", added)))
+		handedOver = true
+		return setupOutcome{added: added, password: password, keyFile: keyFile}, nil
+	}
+	fmt.Println(theme.Success(i18n.T("setup.summary.success", added, binaryName())))
+	return setupOutcome{added: added}, nil
 }
 
 func (a *App) setupPassword(ctx context.Context, hasWallets bool) ([]byte, error) {
@@ -150,7 +180,7 @@ func (a *App) setupPassword(ctx context.Context, hasWallets bool) ([]byte, error
 	}
 }
 
-func (a *App) setupWallet(ctx context.Context, password []byte, keyFile []byte) (walletsvc.ImportWalletResult, error) {
+func (a *App) collectWallet(ctx context.Context, password []byte, keyFile []byte, live bool) (walletsvc.ImportWalletResult, error) {
 	if err := ctx.Err(); err != nil {
 		return walletsvc.ImportWalletResult{}, err
 	}
@@ -183,13 +213,19 @@ func (a *App) setupWallet(ctx context.Context, password []byte, keyFile []byte) 
 		return walletsvc.ImportWalletResult{}, err
 	}
 	spin := render.StartSpinner(i18n.T("setup.wallet.encrypting"))
-	result, err := a.wallets.ImportWallet(ctx, walletsvc.ImportWalletRequest{
+	request := walletsvc.ImportWalletRequest{
 		PrivateKey: privateKey,
 		ChainKind:  kind,
 		Label:      label,
 		Password:   password,
 		KeyFile:    keyFile,
-	})
+	}
+	var result walletsvc.ImportWalletResult
+	if live {
+		result, err = a.wallets.AddWallet(ctx, request)
+	} else {
+		result, err = a.wallets.ImportWallet(ctx, request)
+	}
 	if err != nil {
 		spin.Error(walletsvc.UserMessage(err))
 		return walletsvc.ImportWalletResult{}, err
