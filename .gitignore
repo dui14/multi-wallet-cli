@@ -23,3 +23,11 @@ CLAUDE.md
 contracts/out/
 contracts/cache/
 contracts/foundry.lock
+# Release
+scripts/
+*.ps1
+*.sh
+*.bat
+*.cmd
+dist/
+.mcp.json
