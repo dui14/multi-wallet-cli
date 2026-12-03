@@ -29,7 +29,7 @@ func (a *App) RunUnlock(ctx context.Context) (*wallet.WalletSet, error) {
 	if !hasWallets {
 		printFullBanner()
 		fmt.Println(theme.Body(i18n.T("unlock.empty")))
-		fmt.Println(theme.Code(i18n.T("unlock.empty.action")))
+		fmt.Println(theme.Code(i18n.T("unlock.empty.action", binaryName())))
 		return nil, errcodes.ErrNoWallets
 	}
 	fileCount, err := a.wallets.WalletFileCount(ctx)
@@ -53,22 +53,11 @@ func (a *App) RunUnlock(ctx context.Context) (*wallet.WalletSet, error) {
 		if err != nil {
 			return nil, err
 		}
-		spin := render.StartSpinner(i18n.T("unlock.loading", fileCount))
-		set, err := a.wallets.UnlockAll(ctx, password, keyFile)
-		if err == nil {
-			a.master = append([]byte(nil), password...)
-		}
+		set, spin, err := a.unlockWith(ctx, password, keyFile, fileCount)
 		crypto.Zeroize(password)
 		if err == nil {
 			spin.Success(i18n.T("unlock.success", set.Count()))
-			failures := set.Failures()
-			if len(failures) > 0 {
-				names := make([]string, 0, len(failures))
-				for _, failure := range failures {
-					names = append(names, failure.File)
-				}
-				fmt.Println(theme.Warning(i18n.T("unlock.partial", strings.Join(names, ", "))))
-			}
+			reportUnlockFailures(set)
 			return set, nil
 		}
 		spin.Error(i18n.T("unlock.attempt", attempt, maxUnlockAttempts))
@@ -77,4 +66,25 @@ func (a *App) RunUnlock(ctx context.Context) (*wallet.WalletSet, error) {
 		}
 	}
 	return nil, errcodes.ErrIncorrectPassword
+}
+
+func (a *App) unlockWith(ctx context.Context, password []byte, keyFile []byte, fileCount int) (*wallet.WalletSet, *render.Spinner, error) {
+	spin := render.StartSpinner(i18n.T("unlock.loading", fileCount))
+	set, err := a.wallets.UnlockAll(ctx, password, keyFile)
+	if err == nil {
+		a.master = append([]byte(nil), password...)
+	}
+	return set, spin, err
+}
+
+func reportUnlockFailures(set *wallet.WalletSet) {
+	failures := set.Failures()
+	if len(failures) == 0 {
+		return
+	}
+	names := make([]string, 0, len(failures))
+	for _, failure := range failures {
+		names = append(names, failure.File)
+	}
+	fmt.Println(theme.Warning(i18n.T("unlock.partial", strings.Join(names, ", "))))
 }

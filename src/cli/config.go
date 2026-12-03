@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -22,7 +23,7 @@ func (a *App) RunConfig(ctx context.Context) error {
 		choice := ""
 		err := survey.AskOne(&survey.Select{
 			Message: i18n.T("config.menu"),
-			Options: []string{i18n.T("config.language"), i18n.T("config.agent"), i18n.T("config.manage_networks"), i18n.T("config.manage_tokens"), i18n.T("config.back")},
+			Options: []string{i18n.T("config.language"), i18n.T("config.agent"), i18n.T("config.manage_networks"), i18n.T("config.manage_tokens"), i18n.T("config.manage_wallets"), i18n.T("config.back")},
 		}, &choice, theme.SurveyOpts()...)
 		if err := handleSurveyError(err); err != nil {
 			return err
@@ -42,6 +43,13 @@ func (a *App) RunConfig(ctx context.Context) error {
 			}
 		case i18n.T("config.manage_tokens"):
 			if err := a.runManageTokens(ctx); err != nil {
+				fmt.Println(theme.Error(err.Error()))
+			}
+		case i18n.T("config.manage_wallets"):
+			if err := a.runManageWallets(ctx); err != nil {
+				if errors.Is(err, errSetupRequired) {
+					return err
+				}
 				fmt.Println(theme.Error(err.Error()))
 			}
 		default:

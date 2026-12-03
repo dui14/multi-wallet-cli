@@ -25,6 +25,8 @@ type Repository interface {
 	WalletFiles(ctx context.Context) ([]string, error)
 	LoadMetadata(ctx context.Context) ([]keystore.WalletFile, error)
 	SaveWallet(ctx context.Context, req keystore.SaveWalletRequest) (string, error)
+	FindWalletFile(ctx context.Context, address string) (string, error)
+	DeleteWallet(ctx context.Context, file string) (string, error)
 	OpenWallet(ctx context.Context, file string, password []byte, keyFile []byte) (*wallet.Wallet, error)
 	LoadAgentConfig(ctx context.Context, password []byte) error
 	SaveAgentConfig(ctx context.Context, req keystore.SaveAgentConfigRequest) error
@@ -52,7 +54,7 @@ type ImportWalletResult struct {
 }
 
 func New(repo Repository) *Service {
-	return &Service{repo: repo}
+	return &Service{repo: repo, set: wallet.NewSet(nil, nil)}
 }
 
 func (s *Service) HasWallets(ctx context.Context) (bool, error) {
@@ -72,6 +74,15 @@ func (s *Service) WalletFileCount(ctx context.Context) (int, error) {
 }
 
 func (s *Service) ImportWallet(ctx context.Context, req ImportWalletRequest) (ImportWalletResult, error) {
+	return s.importWallet(ctx, req, false)
+}
+
+// AddWallet saves a new wallet and registers it in the live unlocked set.
+func (s *Service) AddWallet(ctx context.Context, req ImportWalletRequest) (ImportWalletResult, error) {
+	return s.importWallet(ctx, req, true)
+}
+
+func (s *Service) importWallet(ctx context.Context, req ImportWalletRequest, attach bool) (ImportWalletResult, error) {
 	if err := ValidateMasterPassword(req.Password); err != nil {
 		return ImportWalletResult{}, err
 	}
@@ -98,12 +109,51 @@ func (s *Service) ImportWallet(ctx context.Context, req ImportWalletRequest) (Im
 	if err != nil {
 		return ImportWalletResult{}, fmt.Errorf("save wallet: %w", err)
 	}
+	if attach {
+		s.set.Add(wallet.New(address, label, kind, privateKey))
+	}
 	return ImportWalletResult{
 		Address:   address,
 		Label:     label,
 		ChainKind: kind,
 		File:      filepath.Base(path),
 	}, nil
+}
+
+// ListWallets returns the public view of every unlocked wallet.
+func (s *Service) ListWallets() []wallet.PublicWallet {
+	return s.set.Items()
+}
+
+// WalletFileName returns the base name of the file that stores the labelled wallet.
+func (s *Service) WalletFileName(ctx context.Context, label string) (string, error) {
+	path, err := s.walletPath(ctx, label)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Base(path), nil
+}
+
+// DeleteWallet removes the wallet file, then drops and zeroizes the wallet in the live set.
+func (s *Service) DeleteWallet(ctx context.Context, label string) (string, error) {
+	path, err := s.walletPath(ctx, label)
+	if err != nil {
+		return "", err
+	}
+	name, err := s.repo.DeleteWallet(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	s.set.Remove(label)
+	return name, nil
+}
+
+func (s *Service) walletPath(ctx context.Context, label string) (string, error) {
+	entry := s.set.ByLabel(label)
+	if entry == nil {
+		return "", errcodes.ErrWalletNotFound
+	}
+	return s.repo.FindWalletFile(ctx, entry.Address)
 }
 
 func (s *Service) UnlockAll(ctx context.Context, password []byte, keyFile []byte) (*wallet.WalletSet, error) {
@@ -296,7 +346,9 @@ func UserMessage(err error) string {
 	case err == nil:
 		return ""
 	case errors.Is(err, errcodes.ErrNoWallets):
-		return "No wallets found. Run `go run main.go -setup` to add one."
+		return "No wallets found. Start the app with the -setup flag to add one."
+	case errors.Is(err, errcodes.ErrWalletNotFound):
+		return "That wallet could not be found."
 	case errors.Is(err, errcodes.ErrIncorrectPassword):
 		return "Incorrect password. Try again, or use your recovery backup if you have forgotten it."
 	case errors.Is(err, errcodes.ErrDuplicateLabel):

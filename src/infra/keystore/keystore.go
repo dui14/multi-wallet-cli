@@ -135,6 +135,47 @@ func (r *Repository) SaveWallet(ctx context.Context, req SaveWalletRequest) (str
 	return path, nil
 }
 
+func (r *Repository) FindWalletFile(ctx context.Context, address string) (string, error) {
+	files, err := r.WalletFiles(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, file := range files {
+		item, err := r.readWalletFile(ctx, file)
+		if err != nil {
+			continue
+		}
+		if strings.EqualFold(item.Address, address) {
+			return file, nil
+		}
+	}
+	return "", errcodes.ErrWalletNotFound
+}
+
+func (r *Repository) DeleteWallet(ctx context.Context, file string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	absDir, err := filepath.Abs(r.walletDir)
+	if err != nil {
+		return "", fmt.Errorf("resolve wallets directory: %w", err)
+	}
+	absFile, err := filepath.Abs(file)
+	if err != nil {
+		return "", fmt.Errorf("resolve wallet file: %w", err)
+	}
+	if filepath.Dir(absFile) != absDir || !strings.EqualFold(filepath.Ext(absFile), ".json") {
+		return "", fmt.Errorf("%w: %s", errcodes.ErrInvalidInput, "wallet file is outside the wallets directory")
+	}
+	if err := os.Remove(absFile); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "", errcodes.ErrWalletNotFound
+		}
+		return "", fmt.Errorf("delete wallet file: %w", err)
+	}
+	return filepath.Base(absFile), nil
+}
+
 func (r *Repository) OpenWallet(ctx context.Context, file string, password []byte, keyFile []byte) (*wallet.Wallet, error) {
 	item, err := r.readWalletFile(ctx, file)
 	if err != nil {

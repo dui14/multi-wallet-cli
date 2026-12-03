@@ -16,18 +16,15 @@ import (
 )
 
 func (a *App) RunMenu(ctx context.Context, wallets *wallet.WalletSet) error {
-	count := 0
-	if wallets != nil {
-		count = wallets.Count()
-	}
 	for {
+		count := wallets.Count()
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		printTitleBanner()
 		fmt.Println(theme.Label(i18n.T("menu.status", count, strings.ToUpper(i18n.Language()))))
 		if count == 0 {
-			fmt.Println(theme.Warning(i18n.T("unlock.empty.action")))
+			fmt.Println(theme.Warning(i18n.T("unlock.empty.action", binaryName())))
 		}
 		fmt.Println(theme.Help(i18n.T("menu.help")))
 		options := []string{
@@ -49,6 +46,9 @@ func (a *App) RunMenu(ctx context.Context, wallets *wallet.WalletSet) error {
 		}
 		if answer == i18n.T("menu.config") {
 			if err := a.RunConfig(ctx); err != nil {
+				if errors.Is(err, errSetupRequired) {
+					return err
+				}
 				fmt.Println(theme.Error(walletsvc.UserMessage(err)))
 			}
 			continue
